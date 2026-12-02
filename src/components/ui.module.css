@@ -141,58 +141,6 @@
   font-weight: 600;
 }
 
-/* One column per cleaner; columns wrap onto new rows on narrow screens. */
-.columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.column {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface);
-}
-
-.visits {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.visit,
-.firstVisit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  padding: 6px 8px;
-  border-radius: 4px;
-  background: var(--color-bg);
-}
-
-/* First visits stand out with a coloured edge, not colour alone (the badge says it too). */
-.firstVisit {
-  border-left: 4px solid var(--color-emerald);
-}
-
-.time {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.badge {
-  font-size: 0.875rem;
-  padding: 0 8px;
-  border-radius: 999px;
-  background: var(--color-emerald);
-  color: var(--color-on-dark);
-}
-
 /* A colour, not opacity: opacity would make the contrast depend on the background. */
 .muted {
   color: var(--color-text-secondary);

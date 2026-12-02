@@ -1,51 +1,103 @@
-// One day's schedule: a column per cleaner with their visits in time order.
-import { fi, formatDate, formatTimeRange } from "@/i18n/fi";
+// One day's schedule as a timeline: an hour axis plus one column per cleaner, with each
+// visit drawn as a block at its time. The visible hours come from the server's settings.
+import type { CSSProperties } from "react";
+import { fi, formatDate, formatTime, formatTimeRange } from "@/i18n/fi";
 import type { ScheduleResponse } from "@/lib/scheduling/types";
-import styles from "./ui.module.css";
+import styles from "./DaySchedule.module.css";
+import { blockPosition, hourMarks } from "./timeline";
+import ui from "./ui.module.css";
 
 export function DaySchedule({ schedule }: { schedule: ScheduleResponse }) {
-  const { date, cleaners, visits, customers } = schedule;
+  const { date, cleaners, visits, customers, settings } = schedule;
+  const rangeStart = settings.workStartMinute;
+  const rangeEnd = settings.workEndMinute;
+  const marks = hourMarks(rangeStart, rangeEnd);
   const customerName = (id: string) =>
     customers.find((c) => c.id === id)?.name ?? fi.schedule.unknownCustomer;
 
+  // Top offset of an hour line or label, as a CSS value.
+  const topOf = (minute: number) => `${blockPosition(minute, 0, rangeStart, rangeEnd).topPercent}%`;
+  // CSS reads --hours to make the timeline as tall as the number of hours shown.
+  const trackStyle = { "--hours": (rangeEnd - rangeStart) / 60 } as CSSProperties;
+
   return (
     <>
-      <p className={styles.dateHeading}>{formatDate(date)}</p>
-      {cleaners.length === 0 && <p className={styles.muted}>{fi.schedule.noCleaners}</p>}
+      <p className={ui.dateHeading}>{formatDate(date)}</p>
+      {cleaners.length === 0 && <p className={ui.muted}>{fi.schedule.noCleaners}</p>}
 
-      <div className={styles.columns}>
-        {cleaners.map((cleaner) => {
-          const ownVisits = visits
-            .filter((v) => v.cleanerId === cleaner.id)
-            .sort((a, b) => a.startMinute - b.startMinute);
-          const headingId = `cleaner-${cleaner.id}`;
+      {/* On narrow screens the timeline scrolls sideways inside this box, not the page. */}
+      <div className={styles.scroller}>
+        <div className={styles.grid}>
+          {/* Hour labels: visual only; every visit also shows its time as text. */}
+          <div aria-hidden="true">
+            <div className={styles.columnHead} />
+            <div className={styles.track} style={trackStyle}>
+              {marks.map((m) => (
+                <span key={m} className={styles.hourLabel} style={{ top: topOf(m) }}>
+                  {formatTime(m)}
+                </span>
+              ))}
+            </div>
+          </div>
 
-          return (
-            <section key={cleaner.id} aria-labelledby={headingId} className={styles.column}>
-              <h3 id={headingId}>{cleaner.name}</h3>
-              {ownVisits.length === 0 ? (
-                <p className={styles.muted}>{fi.schedule.noVisits}</p>
-              ) : (
-                <ol className={styles.visits}>
-                  {ownVisits.map((visit) => (
-                    <li
-                      key={visit.id}
-                      className={visit.kind === "first" ? styles.firstVisit : styles.visit}
-                    >
-                      <span className={styles.time}>
-                        {formatTimeRange(visit.startMinute, visit.durationMinutes)}
-                      </span>
-                      <span>{customerName(visit.customerId)}</span>
-                      {visit.kind === "first" && (
-                        <span className={styles.badge}>{fi.schedule.firstVisit}</span>
-                      )}
-                    </li>
+          {cleaners.map((cleaner) => {
+            const ownVisits = visits
+              .filter((v) => v.cleanerId === cleaner.id)
+              .sort((a, b) => a.startMinute - b.startMinute);
+            const headingId = `cleaner-${cleaner.id}`;
+
+            return (
+              <section key={cleaner.id} aria-labelledby={headingId} className={styles.column}>
+                <h3 id={headingId} className={styles.columnHead}>
+                  {cleaner.name}
+                </h3>
+                <div className={styles.track} style={trackStyle}>
+                  {marks.map((m) => (
+                    <span
+                      key={m}
+                      aria-hidden="true"
+                      className={styles.gridline}
+                      style={{ top: topOf(m) }}
+                    />
                   ))}
-                </ol>
-              )}
-            </section>
-          );
-        })}
+                  {ownVisits.length === 0 ? (
+                    <p className={`${ui.muted} ${styles.empty}`}>{fi.schedule.noVisits}</p>
+                  ) : (
+                    // A list in time order, so screen readers get the day without the layout.
+                    <ol className={styles.visits}>
+                      {ownVisits.map((visit) => {
+                        const { topPercent, heightPercent } = blockPosition(
+                          visit.startMinute,
+                          visit.durationMinutes,
+                          rangeStart,
+                          rangeEnd,
+                        );
+                        const booked = visit.kind === "first";
+                        return (
+                          <li
+                            key={visit.id}
+                            className={booked ? styles.booked : styles.regular}
+                            style={{ top: `${topPercent}%`, height: `${heightPercent}%` }}
+                          >
+                            <span className={styles.blockHead}>
+                              <span className={styles.time}>
+                                {formatTimeRange(visit.startMinute, visit.durationMinutes)}
+                              </span>
+                              {booked && (
+                                <span className={styles.label}>{fi.schedule.booked}</span>
+                              )}
+                            </span>
+                            <span>{customerName(visit.customerId)}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
       </div>
     </>
   );

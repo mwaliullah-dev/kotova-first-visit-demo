@@ -68,7 +68,7 @@ export const fi = {
     retry: "Yritä uudelleen",
     noCleaners: "Ei siivoojia.",
     noVisits: "Ei käyntejä.",
-    firstVisit: "Ensikäynti",
+    booked: "Varattu", // label on a booked first visit in the timeline
     unknownCustomer: "Tuntematon asiakas",
   },
   form: {
