@@ -1,14 +1,22 @@
-/* Global styles: colours, base font and a simple CSS reset. */
+/* Global styles: the colour palette (PLAN.md design brief), base font and a simple CSS reset.
+   All colours are defined here once; components use the variables. Light mode only. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  color-scheme: light;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-navy: #213f80; /* header */
+  --color-blue: #4054b2; /* interactive elements, existing visits */
+  --color-blue-dark: #33438f; /* hover on blue buttons */
+  --color-yellow: #f4b400; /* only as a fill, always with navy text */
+  --color-emerald: #107052; /* passed checks, booked first visit */
+  --color-red: #b42318; /* failed checks, errors */
+  --color-bg: #f7fafd; /* page background */
+  --color-surface: #ffffff; /* cards */
+  --color-text: #141b38;
+  --color-on-dark: #ffffff; /* text on navy, blue and emerald fills */
+  --color-on-dark-muted: #d3ddf2; /* lighter text on navy, about 7.4:1 */
+  /* Secondary text: about 7:1 on white and on the page background (needs 4.5:1). */
+  --color-text-secondary: #4a5468;
+  --color-border: #d5deea;
 }
 
 html {
@@ -25,9 +33,19 @@ body {
   min-height: 100%;
   display: flex;
   flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
+  color: var(--color-text);
+  background: var(--color-bg);
+  /* System fonts: no download, and they look native on every platform. */
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 15px; /* the brief asks for body text of at least 14px */
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -41,10 +59,4 @@ body {
 a {
   color: inherit;
   text-decoration: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
 }

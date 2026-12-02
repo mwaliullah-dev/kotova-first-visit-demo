@@ -1,5 +1,90 @@
-/* Styles for the booking UI. Colours follow --foreground/--background from globals.css,
-   so light and dark mode both work. */
+/* Styles for the booking UI. All colours come from the variables in globals.css. */
+
+/* Wraps the header and the page, so the shared button/field styles below reach both. */
+.app {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Full-width yellow demo strip above the header (about 50px high on desktop:
+   14px + 22.5px line + 14px). Equal top and bottom padding keeps the text vertically
+   centred and lets the strip grow if the text wraps on a narrow screen.
+   Yellow is only used as a fill with navy text (design brief). */
+.demoStrip {
+  padding: 14px 16px;
+  background: var(--color-yellow);
+  color: var(--color-navy);
+  font-size: 0.9375rem; /* 15px */
+  font-weight: 600;
+  text-align: center;
+}
+
+/* Full-width navy header panel (about 160px high on desktop). Padding, not a fixed
+   height, sets its size, so it can grow when the content wraps on narrow screens. */
+.header {
+  background: var(--color-navy);
+  color: var(--color-on-dark);
+}
+
+/* Same width and side padding as .page, so the header lines up with the content. */
+.headerInner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px 16px 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top row: brand on the left, reset button on the right; wraps on narrow screens. */
+.headerTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brandIcon {
+  flex-shrink: 0;
+}
+
+.brandName {
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.brandSubtitle {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase; /* written normally in fi.ts, so screen readers read a word */
+  color: var(--color-on-dark-muted);
+}
+
+.headerDivider {
+  margin: 12px 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--color-on-dark) 20%, transparent);
+}
+
+/* 24px on phones up to 32px on wide screens. */
+.title {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.headerDescription {
+  margin-top: 4px;
+  color: var(--color-on-dark-muted);
+}
 
 .page {
   width: 100%;
@@ -11,19 +96,31 @@
   gap: 16px;
 }
 
-.title {
-  font-size: 1.5rem;
-}
-
+/* The reset button and its error message, in the header's top row. */
 .banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: #fff4cc;
-  color: #3d3000;
+  gap: 8px 12px;
+}
+
+/* The reset button on the navy background: white outline instead of the blue one. */
+.app .header button {
+  background: transparent;
+  color: var(--color-on-dark);
+  border-color: var(--color-on-dark);
+}
+
+.app .header button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-on-dark) 15%, transparent);
+}
+
+/* Red text is unreadable on navy, so a reset error sits on a white pill. */
+.header .error {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-on-dark);
+  font-size: 0.875rem;
 }
 
 .section {
@@ -37,6 +134,7 @@
   flex-direction: column;
   gap: 4px;
   font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .dateHeading {
@@ -55,8 +153,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
 }
 
 .visits {
@@ -73,12 +172,12 @@
   gap: 4px 8px;
   padding: 6px 8px;
   border-radius: 4px;
-  background: color-mix(in srgb, currentColor 8%, transparent);
+  background: var(--color-bg);
 }
 
 /* First visits stand out with a coloured edge, not colour alone (the badge says it too). */
 .firstVisit {
-  border-left: 4px solid #2f7d32;
+  border-left: 4px solid var(--color-emerald);
 }
 
 .time {
@@ -87,37 +186,38 @@
 }
 
 .badge {
-  font-size: 0.8rem;
-  padding: 0 6px;
+  font-size: 0.875rem;
+  padding: 0 8px;
   border-radius: 999px;
-  background: #2f7d32;
-  color: #ffffff;
+  background: var(--color-emerald);
+  color: var(--color-on-dark);
 }
 
+/* A colour, not opacity: opacity would make the contrast depend on the background. */
 .muted {
-  opacity: 0.75;
+  color: var(--color-text-secondary);
 }
 
 .error {
-  color: #b00020;
+  color: var(--color-red);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .error {
-    color: #ff8a80;
-  }
-}
-
-/* Booking form and result side by side on wide screens, stacked on narrow ones. */
+/* Booking form and result: stacked on narrow screens, side by side from about 700px. */
 .bookingLayout {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: 1fr;
   gap: 16px;
   align-items: start;
+}
+
+@media (min-width: 700px) {
+  .bookingLayout {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .card {
@@ -125,8 +225,14 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-text) 6%, transparent);
+}
+
+.card h2 {
+  font-size: 1.125rem;
 }
 
 .form {
@@ -161,27 +267,16 @@
 }
 
 .pass .icon {
-  color: #2f7d32;
+  color: var(--color-emerald);
 }
 
 .fail .icon {
-  color: #b00020;
+  color: var(--color-red);
 }
 
 .success {
-  color: #2f7d32;
+  color: var(--color-emerald);
   font-weight: 600;
-}
-
-@media (prefers-color-scheme: dark) {
-  .pass .icon,
-  .success {
-    color: #81c784;
-  }
-
-  .fail .icon {
-    color: #ff8a80;
-  }
 }
 
 /* Suggestions: three groups of full-width buttons, each with a time and a reason. */
@@ -194,7 +289,7 @@
 
 .suggestions {
   padding-top: 12px;
-  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-top: 1px solid var(--color-border);
 }
 
 .suggestionItems {
@@ -204,7 +299,9 @@
   gap: 6px;
 }
 
-.page .suggestion {
+.app .suggestion {
+  height: auto; /* two lines of text, unlike the other buttons */
+  padding: 8px 12px;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -234,18 +331,60 @@
   white-space: nowrap;
 }
 
-/* CSS Modules only allow selectors with a local class, so these sit under .page. */
-.page button,
-.page input,
-.page select {
+/* CSS Modules only allow selectors with a local class, so these sit under .app.
+   Fields and buttons share one height so a row of them lines up. */
+.app button,
+.app input,
+.app select {
   font: inherit;
-  padding: 6px 10px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: var(--color-text);
 }
 
-.page button {
+.app input[aria-invalid="true"] {
+  border-color: var(--color-red);
+}
+
+/* Default button: outlined royal blue (secondary actions such as "Tarkista"). */
+.app button {
   cursor: pointer;
+  border-color: var(--color-blue);
+  color: var(--color-blue);
+  font-weight: 600;
 }
 
-.page button:disabled {
-  cursor: progress;
+.app button:hover:not(:disabled) {
+  background: var(--color-bg);
+}
+
+/* The main action ("Varaa"): filled royal blue. */
+.app .primary {
+  background: var(--color-blue);
+  color: var(--color-on-dark);
+}
+
+.app .primary:hover:not(:disabled) {
+  background: var(--color-blue-dark);
+}
+
+/* Disabled controls look inactive, but text stays readable. */
+.app button:disabled,
+.app input:disabled,
+.app select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* A clear keyboard focus ring on every control. */
+.app :focus-visible {
+  outline: 2px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+.header :focus-visible {
+  outline-color: var(--color-on-dark);
 }

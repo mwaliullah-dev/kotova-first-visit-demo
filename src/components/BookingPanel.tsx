@@ -365,6 +365,7 @@ export function BookingPanel(props: Props) {
             </button>
             <button
               type="button"
+              className={styles.primary}
               onClick={() => void runBook()}
               disabled={!canBook}
               aria-describedby={canBook ? undefined : "book-hint"}

@@ -49,10 +49,13 @@ export function formatDate(date: string): string {
 
 export const fi = {
   app: {
-    title: "Ensikäynnin varaus",
+    brand: "Ensikäynti",
+    brandSubtitle: "Varaustyökalu", // shown in capitals by CSS
+    title: "Sujuvampi ensikäynnin varaus",
+    description: "Tarkista käynnin sopivuus ja löydä paras aika asiakkaalle.",
   },
   banner: {
-    text: "Demo: kaikki tiedot ovat keksittyjä.",
+    text: "DEMO · Kaikki tiedot ovat keksittyjä",
     reset: "Palauta demotiedot",
     resetting: "Palautetaan…",
     resetFailed: "Palautus epäonnistui. Yritä uudelleen.",
@@ -76,7 +79,7 @@ export const fi = {
     cleaner: "Siivooja",
     date: "Päivä",
     time: "Aloitusaika",
-    extraPercent: "Ensikäynnin lisäys (%)",
+    extraPercent: "Ensikäynnin lisäaika (%)",
     extraPercentInvalid: "Anna lisäys lukuna, joka on 0 tai suurempi.",
     loadingCustomers: "Ladataan asiakkaita…",
     customersFailed: "Asiakkaiden lataus epäonnistui.",

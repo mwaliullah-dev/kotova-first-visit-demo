@@ -1,5 +1,6 @@
 "use client";
-// The "fictional data" banner with the "reset demo data" button.
+// The "reset demo data" button and its error message, shown in the header.
+// (The "fictional data" notice itself is the yellow strip in BookingApp.)
 import { useState } from "react";
 import { fi } from "@/i18n/fi";
 import styles from "./ui.module.css";
@@ -24,8 +25,7 @@ export function DemoBanner({ onReset, disabled }: Props) {
   }
 
   return (
-    <aside aria-label={fi.banner.text} className={styles.banner}>
-      <p>{fi.banner.text}</p>
+    <div className={styles.banner}>
       <button type="button" onClick={handleReset} disabled={resetting || disabled}>
         {resetting ? fi.banner.resetting : fi.banner.reset}
       </button>
@@ -34,6 +34,6 @@ export function DemoBanner({ onReset, disabled }: Props) {
           {fi.banner.resetFailed}
         </p>
       )}
-    </aside>
+    </div>
   );
 }

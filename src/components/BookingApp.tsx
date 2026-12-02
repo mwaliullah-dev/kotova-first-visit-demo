@@ -21,6 +21,29 @@ async function fetchJson<T>(url: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
+// A simple calendar outline. Decorative (the brand name next to it says what it is),
+// so it is hidden from screen readers. Inline SVG: no icon library needed.
+function CalendarIcon() {
+  return (
+    <svg
+      className={styles.brandIcon}
+      width="32"
+      height="32"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
+  );
+}
+
 export function BookingApp({ initialDate }: { initialDate: string }) {
   const [date, setDate] = useState(initialDate);
   const [schedule, setSchedule] = useState<LoadState>({ status: "loading" });
@@ -97,42 +120,60 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
   }
 
   return (
-    <main className={styles.page}>
-      <DemoBanner onReset={resetDemo} disabled={saving} />
-      <h1 className={styles.title}>{fi.app.title}</h1>
-
-      <BookingPanel
-        key={formKey}
-        date={date}
-        onDateChange={changeDate}
-        customers={customers}
-        cleaners={reference?.cleaners ?? []}
-        settings={reference?.settings ?? null}
-        dataVersion={reloadCount}
-        onBooked={reload}
-        onNewBooking={() => setFormKey((n) => n + 1)}
-        resetting={resetting}
-        onSavingChange={setSaving}
-      />
-
-      <section aria-labelledby="schedule-heading" className={styles.section}>
-        <h2 id="schedule-heading">{fi.schedule.heading}</h2>
-
-        {schedule.status === "loading" && (
-          <p role="status" className={styles.muted}>
-            {fi.schedule.loading}
-          </p>
-        )}
-        {schedule.status === "error" && (
-          <div role="alert" className={styles.error}>
-            <p>{fi.schedule.loadFailed}</p>
-            <button type="button" onClick={reload}>
-              {fi.schedule.retry}
-            </button>
+    <div className={styles.app}>
+      <p className={styles.demoStrip}>{fi.banner.text}</p>
+      <header className={styles.header}>
+        <div className={styles.headerInner}>
+          <div className={styles.headerTop}>
+            <div className={styles.brand}>
+              <CalendarIcon />
+              <div>
+                <p className={styles.brandName}>{fi.app.brand}</p>
+                <p className={styles.brandSubtitle}>{fi.app.brandSubtitle}</p>
+              </div>
+            </div>
+            <DemoBanner onReset={resetDemo} disabled={saving} />
           </div>
-        )}
-        {schedule.status === "ready" && <DaySchedule schedule={schedule.data} />}
-      </section>
-    </main>
+          <hr className={styles.headerDivider} />
+          <h1 className={styles.title}>{fi.app.title}</h1>
+          <p className={styles.headerDescription}>{fi.app.description}</p>
+        </div>
+      </header>
+
+      <main className={styles.page}>
+        <BookingPanel
+          key={formKey}
+          date={date}
+          onDateChange={changeDate}
+          customers={customers}
+          cleaners={reference?.cleaners ?? []}
+          settings={reference?.settings ?? null}
+          dataVersion={reloadCount}
+          onBooked={reload}
+          onNewBooking={() => setFormKey((n) => n + 1)}
+          resetting={resetting}
+          onSavingChange={setSaving}
+        />
+
+        <section aria-labelledby="schedule-heading" className={styles.section}>
+          <h2 id="schedule-heading">{fi.schedule.heading}</h2>
+
+          {schedule.status === "loading" && (
+            <p role="status" className={styles.muted}>
+              {fi.schedule.loading}
+            </p>
+          )}
+          {schedule.status === "error" && (
+            <div role="alert" className={styles.error}>
+              <p>{fi.schedule.loadFailed}</p>
+              <button type="button" onClick={reload}>
+                {fi.schedule.retry}
+              </button>
+            </div>
+          )}
+          {schedule.status === "ready" && <DaySchedule schedule={schedule.data} />}
+        </section>
+      </main>
+    </div>
   );
 }
