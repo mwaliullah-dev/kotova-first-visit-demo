@@ -40,7 +40,7 @@ The user is a junior full-stack developer who must be able to explain every line
 - The server always re-runs every check before it saves a booking. Never trust the client.
 - Store a time as a `date` (YYYY-MM-DD) plus `startMinute` (minutes from midnight, local Helsinki time). Do not use time zones or `Date` maths for times of day.
 - When sample data needs "today", calculate it in the `Europe/Helsinki` time zone (`Intl.DateTimeFormat` with `timeZone`), never the server's local time zone. Vercel and CI run in UTC.
-- All UI text goes through `src/i18n/fi.ts` and `src/i18n/en.ts`. Finnish is the default; keep it short and simple. Engine results carry `messageKey` + `params`, never finished sentences.
+- The UI is Finnish-only. All UI text goes through `src/i18n/fi.ts`; keep it short and simple. Engine results carry `messageKey` + `params`, never finished sentences. Source code, names and comments stay in English.
 
 ## Domain rules (the defaults live in settings)
 
@@ -62,7 +62,7 @@ The user is a junior full-stack developer who must be able to explain every line
 
 ## Do not
 
-- Build sick-leave cover. It appears in the write-up as a next step only.
+- Build sick-leave cover. It appears in the README as a next step only.
 - Add login or authentication.
 - Use real people, addresses or customer data.
 - Write anything that claims Kotova's real system has this problem.

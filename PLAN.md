@@ -7,11 +7,11 @@ A small browser demo for a cleaning company supervisor. The supervisor books a *
 - **One workflow:** book a first visit for a new customer.
 - **One related exception:** the requested time does not fit (duration, travel, lunch, overlap or working hours). The app shows why and offers alternatives.
 - Fictional data only, a "fictional data" banner and a "reset demo data" button. There is no login, so the demo link opens the app directly.
-- Finnish UI by default with an English toggle.
+- Finnish-only UI. All UI text lives in one Finnish dictionary (`src/i18n/fi.ts`); source code, names and comments stay in English.
 
 **Priority:** a working engine and UI come first. Infrastructure is added only after the core works. This is a take-home demo, not a production platform.
 
-### Why this problem (for the write-up)
+### Why this problem (for the README)
 
 Kotova's public pages say first cleanings usually take about 50% longer than regular ones ([FAQ](https://kotova.fi/usein-kysyttya/)). They also say cleaners average two sites a day with a 30-minute lunch between them ([Työpaikat](https://kotova.fi/tyopaikat/)). If a first visit is booked with the regular duration, or without room for travel and lunch, the next customer's visit is put at risk. This demo shows how I would approach that. It does **not** claim Kotova's current system has this problem.
 
@@ -22,7 +22,7 @@ Kotova's public pages say first cleanings usually take about 50% longer than reg
 - **Request 09:00–12:00:** the gap to 12:15 is 15 min. Travel uses all 15, so lunch gets **0 min**. The result is a **conflict (lunch)**.
 - **Request 08:30–11:30:** the gap is 45 min, which is 15 min travel + 30 min lunch. The booking **fits**.
 
-## 2. Scheduling rules (state these assumptions in the write-up)
+## 2. Scheduling rules (state these assumptions in the README)
 
 All times are local Helsinki time. Each time is stored as a date (`YYYY-MM-DD`) plus `startMinute` (minutes from midnight), so there are no time zone bugs.
 
@@ -39,7 +39,7 @@ All times are local Helsinki time. Each time is stored as a date (`YYYY-MM-DD`) 
 - Lunch is only required between visits.
 - Travel times come from a small table of fictional areas, not from a maps service.
 
-Every check returns `{ id, passed, messageKey, params }`, for example `lunch / failed / "lunch.noRoom" / { availableMinutes: 0, requiredMinutes: 30 }`. The UI turns this into a sentence in Finnish or English.
+Every check returns `{ id, passed, messageKey, params }`, for example `lunch / failed / "lunch.noRoom" / { availableMinutes: 0, requiredMinutes: 30 }`. The UI turns this into a Finnish sentence using `fi.ts`.
 
 ### Suggestions when the booking does not fit
 
@@ -94,7 +94,7 @@ src/lib/scheduling/
 | CI | GitHub Actions | Runs lint, types, unit, build and E2E on every push |
 | Database (step 10) | PostgreSQL + `drizzle-orm` with the `pg` driver, `drizzle-kit` as a dev dependency, hosted on Neon | Same driver locally and in production; `drizzle-kit` generates and runs migrations |
 | Hosting | Vercel + Neon | Free tiers and a simple Next.js deploy |
-| i18n | Two plain dictionaries (`fi.ts`, `en.ts`) + a language cookie | No library needed for a small UI |
+| UI text | One plain Finnish dictionary (`src/i18n/fi.ts`) | No library needed for a small Finnish-only UI |
 
 ## 5. API
 
@@ -143,14 +143,16 @@ For every step: keep the diff small, read it, run the acceptance checks, then co
 - suggestion buttons that fill in the form
 - the "fictional data" banner and a "reset demo data" button
 
+All UI text goes through `src/i18n/fi.ts` (added in 7a). Check and suggestion sentences are built from the engine's `messageKey` + `params`.
+
 ✅ The worked example works end to end by clicking.
 
-**Step 8: Finnish and English.** Add `fi.ts` and `en.ts`, with a toggle stored in a cookie. Format dates with `Intl.DateTimeFormat('fi-FI')` (1.12.2026). Show 24-hour times (klo 9.00 in Finnish, 09:00 in English). Keep the Finnish short and simple.
-✅ No hard-coded UI strings are left, and the toggle survives a reload.
+**Step 8: Finnish UI text review.** Review all Finnish text in `fi.ts` and keep it short, simple and consistent. Format dates with `Intl.DateTimeFormat('fi-FI')` (1.12.2026) and show 24-hour times (klo 9.00) the same way everywhere. Move any remaining hard-coded UI strings into `fi.ts`.
+✅ No hard-coded UI strings are left outside `fi.ts`, and dates and times use the same Finnish format everywhere.
 
 **Step 9: Playwright (few and focused) and GitHub Actions CI.**
 - UI: worked example → lunch conflict shown → click the 08:30 suggestion → the visit appears in the schedule.
-- UI: language toggle; reset restores the sample data.
+- UI: reset restores the sample data.
 - API: `409` at 09:00 and `201` at 08:30, sent directly to the API (the server must not trust the UI). `400` for a bad date or minute, a negative %, or an unknown customer. A second first-visit booking for the same customer → `409`, and the customer is gone from the new-customer list.
 - CI workflow: `npm ci` → lint → typecheck → unit → build → Playwright, uploading the report if it fails.
 
@@ -175,24 +177,32 @@ Add one Playwright API test: make a booking, call reset, then check the day's vi
 Keep the deployed sample data from going stale without losing bookings: as days pass, the demo must keep showing sample visits for this week and next week, including the worked-example day, and refreshing the sample data must not delete visits that users booked. Only "reset demo data" removes user bookings. Agree the approach before implementing it.
 ✅ The demo link loads, the worked example works and reset works. On a later day the sample dates are current and earlier user bookings are still there.
 
-**Step 12: Write-up and README.** For the write-up, see section 7. The README covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
+**Step 12: README.** Write `README.md` as described in section 7. It covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
 ✅ A friend can clone the repo and run the app from the README alone.
 
 **Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon dev branch.
 
-## 7. Write-up outline (`WRITEUP.md`, about one page)
+## 7. README outline (`README.md`, written in step 12)
 
-1. **Problem:** first visits take longer, and the cleaner's day also has travel and lunch to fit. Cite the two Kotova pages. Frame it as "how I would approach this", not as a gap in Kotova's tools.
-2. **What the demo does:** the workflow, the exception and the worked example.
-3. **Decisions:**
+`README.md` is the only document that describes the project. It is written entirely in English (the app's UI stays Finnish-only). Keep the problem, key decisions, testing, and limitations and future improvements sections to about one page together, so the README stays easy to skim.
+
+1. **Overview and demo link:** what the app is, and the link to the deployed demo.
+2. **Problem:** first visits take longer, and the cleaner's day also has travel and lunch to fit. Cite the two Kotova pages. Frame it as "how I would approach this", not as a gap in Kotova's tools.
+3. **Solution:** what the demo does: the workflow and the exception.
+4. **Worked example:** the example from section 1.
+5. **Key decisions:**
    - a pure rule engine
    - the server re-checks every booking
    - times stored as minutes from midnight
    - sample data first, the database added later behind the same store functions
    - no login, because the demo uses fictional data only
-4. **Assumptions:** the table from section 2 and the fictional travel times.
-5. **Testing:** unit tests for each rule, a few E2E tests, the API status codes, and CI.
-6. **Not finished / next steps:**
+6. **Assumptions:** the table from section 2 and the fictional travel times.
+7. **Getting started:** how to run the app locally.
+8. **Testing:** unit tests for each rule, a few E2E tests, the API status codes, and CI, plus how to run the tests.
+9. **Deployment:** how to deploy.
+10. **Project structure.**
+11. **AI tool usage:** the project was built with Claude Code, with `PLAN.md` and `CLAUDE.md` as the working documents.
+12. **Limitations and future improvements:**
    - sick-leave cover that reuses the engine
    - real travel times
    - login and roles
