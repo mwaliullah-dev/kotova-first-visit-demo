@@ -113,6 +113,16 @@ export type ScheduleData = {
   settings: Settings;
 };
 
+// Response of GET /api/schedule. `customers` holds the customers of that day's visits
+// (so the UI can show names) and `settings` the rule defaults the UI needs.
+export type ScheduleResponse = {
+  date: string; // YYYY-MM-DD
+  cleaners: Cleaner[];
+  visits: Visit[];
+  customers: Customer[];
+  settings: Settings;
+};
+
 // A visit placed on a specific cleaner's specific day.
 export type ScheduledVisit = PlacedVisit & {
   cleanerId: string;
