@@ -15,7 +15,7 @@ const settings: Settings = {
   lunchMinutes: 30,
   defaultTravelMinutes: 15,
   workStartMinute: 480, // 08:00
-  workEndMinute: 1080, // 18:00
+  workEndMinute: 1020, // 17:00
 };
 
 // Fictional areas: A→B is in the table (10 min); everything else uses the 15-min default.
@@ -70,15 +70,15 @@ describe("checkWorkingHours", () => {
     expect(result.params).toEqual({ workStartMinute: 480 });
   });
 
-  it("fails when ending after the working day (18:15)", () => {
-    const result = checkWorkingHours(input(visit(915, 180))); // 15:15–18:15
+  it("fails when ending after the working day (17:15)", () => {
+    const result = checkWorkingHours(input(visit(855, 180))); // 14:15–17:15
     expect(result.passed).toBe(false);
     expect(result.messageKey).toBe("workingHours.tooLate");
-    expect(result.params).toEqual({ endMinute: 1095, workEndMinute: 1080 });
+    expect(result.params).toEqual({ endMinute: 1035, workEndMinute: 1020 });
   });
 
-  it("passes when ending exactly at 18:00", () => {
-    expect(checkWorkingHours(input(visit(900, 180))).passed).toBe(true); // 15:00–18:00
+  it("passes when ending exactly at 17:00", () => {
+    expect(checkWorkingHours(input(visit(840, 180))).passed).toBe(true); // 14:00–17:00
   });
 
   it("uses the working hours from Settings", () => {

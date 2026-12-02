@@ -45,7 +45,7 @@ The user is a junior full-stack developer who must be able to explain every line
 ## Domain rules (the defaults live in settings)
 
 - First visit duration = regular duration × (1 + 50%), rounded up to 15 min. The % can be edited per booking.
-- Working hours are Mon–Fri 08:00–18:00.
+- Working hours are Mon–Fri 08:00–17:00.
 - The gap between consecutive visits must be at least the travel time between their areas (fallback 15 min).
 - With 2 or more visits in a day, at least one gap must leave 30 min or more for lunch after travel.
 - Alternative cleaners are ranked by total added travel (to the new visit plus on to their next visit), then by fewest visits that day. Only travel between actual visits counts: with no previous visit, count only travel to the next visit; with no next visit, count only travel from the previous visit; with no visits that day, count 0.
@@ -57,6 +57,7 @@ The user is a junior full-stack developer who must be able to explain every line
 ## Tests
 
 - Unit tests: Vitest, next to the engine files. Cover each rule passing and failing.
+- Sample data: a unit test checks that every sample day passes all scheduling checks and every sample visit ends by 17:00.
 - E2E tests: Playwright, **a few focused tests only**, as listed in PLAN.md step 9. Do not add more without asking.
 
 ## Do not

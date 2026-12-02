@@ -49,7 +49,7 @@ export type Settings = {
   lunchMinutes: number;
   defaultTravelMinutes: number;
   workStartMinute: number; // e.g. 480 = 08:00
-  workEndMinute: number; // e.g. 1080 = 18:00
+  workEndMinute: number; // e.g. 1020 = 17:00
 };
 
 // A visit as the checks see it: only its time and its area matter.

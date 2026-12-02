@@ -17,7 +17,7 @@ Kotova's public pages say first cleanings usually take about 50% longer than reg
 
 ### Worked example (used in unit, API and E2E tests)
 
-- A regular visit takes 2 h, so the first visit takes 3 h (+50%). Travel takes 15 min, lunch 30 min, and working hours are Mon–Fri 08:00–18:00.
+- A regular visit takes 2 h, so the first visit takes 3 h (+50%). Travel takes 15 min, lunch 30 min, and working hours are Mon–Fri 08:00–17:00.
 - The cleaner already has a visit at **12:15**.
 - **Request 09:00–12:00:** the gap to 12:15 is 15 min. Travel uses all 15, so lunch gets **0 min**. The result is a **conflict (lunch)**.
 - **Request 08:30–11:30:** the gap is 45 min, which is 15 min travel + 30 min lunch. The booking **fits**.
@@ -29,7 +29,7 @@ All times are local Helsinki time. Each time is stored as a date (`YYYY-MM-DD`) 
 | Check | Rule | Default |
 |---|---|---|
 | Duration | First visit = regular duration × (1 + extra %), rounded up to 15 min | extra 50%, editable per booking |
-| Working hours | Weekdays only; the visit starts at 08:00 or later and ends by 18:00 | 08:00–18:00 |
+| Working hours | Weekdays only; the visit starts at 08:00 or later and ends by 17:00 | 08:00–17:00 |
 | Overlap | The new visit must not overlap any of the cleaner's existing visits | — |
 | Travel | The gap between consecutive visits must be at least the travel time between their areas | Area table, fallback 15 min |
 | Lunch | With 2+ visits that day, at least one gap between visits must leave 30 min or more **after** travel | 30 min |
@@ -70,6 +70,7 @@ src/lib/scheduling/
 - **Steps 1–9** use fictional data in TypeScript files (`src/data/sample.ts`). A small store module (`src/data/store.ts`) holds bookings in memory. The API routes only call store functions such as `getDay()`, `getCustomer()`, `addVisit()` and `resetDemo()`.
 - **Step 10** swaps the inside of `store.ts` to PostgreSQL with Drizzle, keeping the same function names, so the API and UI do not change. This step is needed because in-memory data is lost between serverless calls on Vercel. The job ad also stresses databases.
 - Sample dates are calculated from "today" **in the `Europe/Helsinki` time zone**, not the server's local time zone (Vercel and CI run in UTC). They cover this week's and next week's weekdays, so the demo never goes stale. Use `Intl.DateTimeFormat` with `timeZone: 'Europe/Helsinki'` to get today's `YYYY-MM-DD`, then do the weekday maths on date strings. One day must reproduce the worked example.
+- Every sample day must be a valid schedule: each cleaner's day passes all scheduling checks, and every sample visit ends by 17:00. An automated unit test enforces this.
 
 **Data shape** (also the later DB tables):
 
@@ -113,7 +114,7 @@ For every step: keep the diff small, read it, run the acceptance checks, then co
 
 **Step 0: Repo (you do this).** Create a GitHub repo and copy `PLAN.md` and `CLAUDE.md` into its root.
 
-**Step 1: Scaffold.** Run `create-next-app` (TypeScript, App Router, ESLint, `src/`). Add Vitest, the scripts `dev`, `build`, `start`, `lint`, `typecheck` and `test`, `.nvmrc` (20) and a short README.
+**Step 1: Scaffold.** Run `create-next-app` (TypeScript, App Router, ESLint, `src/`). Add Vitest, the scripts `dev`, `build`, `start`, `lint`, `typecheck` and `test`, `.nvmrc` (22) and a short README.
 ✅ `npm ci && npm run lint && npm run typecheck && npm test && npm run build` all pass.
 
 **Step 2: Engine types, time helpers and duration.**
@@ -126,7 +127,7 @@ For every step: keep the diff small, read it, run the acceptance checks, then co
 ✅ Tests: the worked example suggests 08:30 first; other cleaners are ranked by total added travel and show their reasons; added travel is correct between two visits, with no previous visit, with no next visit and with no visits (0); the another-day search skips weekends.
 
 **Step 5: Sample data and in-memory store.** Add `src/data/sample.ts` and `src/data/store.ts`, as described in section 3.
-✅ A unit test loads the worked-example day from the store. A unit test with a fixed instant (`2026-12-01T23:30:00Z`, which is already 2.12. in Helsinki) gets `2026-12-02` as today.
+✅ A unit test loads the worked-example day from the store. A unit test checks that every sample day passes all scheduling checks and every sample visit ends by 17:00. A unit test with a fixed instant (`2026-12-01T23:30:00Z`, which is already 2.12. in Helsinki) gets `2026-12-02` as today.
 
 **Step 6: API routes.** Build the routes from section 5. Use zod validation and keep the handlers thin: they validate input, load data, call the engine and return JSON.
 ✅ The worked example gives:
@@ -171,12 +172,13 @@ Add one Playwright API test: make a booking, call reset, then check the day's vi
 ✅ Read the generated SQL and check it matches the schema. All tests, including the reset test, pass locally and in CI, and the API and UI files are unchanged.
 
 **Step 11: Deploy.** Run migrate and seed against the Neon main branch, using its direct URL as `DATABASE_URL_UNPOOLED`. Import the repo into Vercel and set `DATABASE_URL` to the main branch's pooled URL.
-✅ The demo link loads, the worked example works and reset works.
+Keep the deployed sample data from going stale without losing bookings: as days pass, the demo must keep showing sample visits for this week and next week, including the worked-example day, and refreshing the sample data must not delete visits that users booked. Only "reset demo data" removes user bookings. Agree the approach before implementing it.
+✅ The demo link loads, the worked example works and reset works. On a later day the sample dates are current and earlier user bookings are still there.
 
 **Step 12: Write-up and README.** For the write-up, see section 7. The README covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
 ✅ A friend can clone the repo and run the app from the README alone.
 
-**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:20-alpine`) instead of the Neon dev branch.
+**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon dev branch.
 
 ## 7. Write-up outline (`WRITEUP.md`, about one page)
 

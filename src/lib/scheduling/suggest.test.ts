@@ -13,7 +13,7 @@ const settings: Settings = {
   lunchMinutes: 30,
   defaultTravelMinutes: 15,
   workStartMinute: 480, // 08:00
-  workEndMinute: 1080, // 18:00
+  workEndMinute: 1020, // 17:00
 };
 
 const WEDNESDAY = "2026-12-02";
@@ -73,7 +73,7 @@ describe("suggestSameCleaner", () => {
   });
 
   it("returns nothing when the day is full", () => {
-    expect(suggestSameCleaner(input([visit("c1", WEDNESDAY, 480, 600)]))).toEqual([]);
+    expect(suggestSameCleaner(input([visit("c1", WEDNESDAY, 480, 540)]))).toEqual([]); // 08:00–17:00
   });
 });
 
@@ -97,7 +97,7 @@ describe("suggestOtherDays", () => {
       // Mon: busy 09:00–11:00. Earliest fit is 11:45 (15 travel + 30 lunch after 11:00).
       visit("c1", "2026-12-07", 540, 120),
       // Tue: busy all day, so no suggestion.
-      visit("c1", "2026-12-08", 480, 600),
+      visit("c1", "2026-12-08", 480, 540), // 08:00–17:00
     ];
     const result = suggestOtherDays(input(visits, FRIDAY));
     expect(result.map((s) => [s.date, s.startMinute])).toEqual([

@@ -78,6 +78,15 @@ describe("buildSampleData", () => {
     }
   });
 
+  it("finishes every sample visit by 17:00", () => {
+    // A fixed 17:00 (not settings.workEndMinute), so a later settings change
+    // cannot quietly weaken this requirement from PLAN.md.
+    const SEVENTEEN = 17 * 60;
+    for (const v of data.visits) {
+      expect(v.startMinute + v.durationMinutes, `visit ${v.id}`).toBeLessThanOrEqual(SEVENTEEN);
+    }
+  });
+
   it("reproduces the worked example on its day", () => {
     const date = workedExampleDate(TODAY);
     const c1Visits = data.visits.filter((v) => v.date === date && v.cleanerId === WORKED_EXAMPLE.cleanerId);

@@ -39,7 +39,7 @@ const settings: Settings = {
   lunchMinutes: 30,
   defaultTravelMinutes: 15,
   workStartMinute: 8 * 60,
-  workEndMinute: 18 * 60,
+  workEndMinute: 17 * 60,
 };
 
 const customers: Customer[] = [

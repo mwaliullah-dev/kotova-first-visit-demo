@@ -6,7 +6,7 @@ See `PLAN.md` for the design and build steps.
 
 ## Requirements
 
-- Node.js 20 (see `.nvmrc`; with nvm run `nvm use`)
+- Node.js 22 (see `.nvmrc`; with nvm run `nvm use`)
 - npm
 
 ## Run locally
