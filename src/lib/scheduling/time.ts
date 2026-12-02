@@ -14,6 +14,18 @@ export function endMinute(startMinute: number, durationMinutes: number): number 
   return startMinute + durationMinutes;
 }
 
+// True for Monday–Friday. `date` is "YYYY-MM-DD".
+// Uses Date only to find the weekday of a calendar day: building it in UTC means
+// the server's time zone cannot shift the day. Times of day never use Date.
+export function isWeekday(date: string): boolean {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Sunday
+  if (Number.isNaN(weekday)) {
+    throw new RangeError(`date must be YYYY-MM-DD, got "${date}"`);
+  }
+  return weekday >= 1 && weekday <= 5;
+}
+
 // True if the ranges [aStart, aEnd) and [bStart, bEnd) share any time.
 // The ranges are half-open, so a visit ending at 12:00 and one starting at 12:00
 // do not overlap. Whether there is enough gap between them is the travel check's job.

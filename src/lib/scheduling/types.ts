@@ -52,6 +52,25 @@ export type Settings = {
   workEndMinute: number; // e.g. 1080 = 18:00
 };
 
+// A visit as the checks see it: only its time and its area matter.
+// The store and API look up each visit's area from its customer before calling the engine.
+export type PlacedVisit = {
+  startMinute: number;
+  durationMinutes: number; // for a first visit, already includes the +50%
+  areaId: string;
+};
+
+// Everything the checks need to judge one proposed visit.
+// Assumption: `existing` already forms a valid schedule (no overlaps, enough travel
+// between them), so the checks only judge how the new visit fits around them.
+export type CheckInput = {
+  date: string; // YYYY-MM-DD
+  newVisit: PlacedVisit;
+  existing: PlacedVisit[]; // the cleaner's other visits on `date`, in any order
+  travelTimes: TravelTime[];
+  settings: Settings;
+};
+
 export type CheckId = "workingHours" | "overlap" | "travel" | "lunch";
 
 // Message params are plain values the UI puts into a translated sentence.
@@ -64,6 +83,12 @@ export type CheckResult = {
   passed: boolean;
   messageKey: string;
   params: MessageParams;
+};
+
+// The result of running every check on one proposed visit.
+export type CheckAllResult = {
+  checks: CheckResult[]; // always all four, in the order workingHours, overlap, travel, lunch
+  feasible: boolean; // true only if every check passed
 };
 
 export type SuggestionKind = "sameCleaner" | "otherCleaner" | "otherDay";

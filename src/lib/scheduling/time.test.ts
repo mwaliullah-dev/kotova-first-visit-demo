@@ -1,6 +1,21 @@
 // Unit tests for the minute helpers.
 import { describe, expect, it } from "vitest";
-import { endMinute, overlaps, roundUpToSlot } from "./time";
+import { endMinute, isWeekday, overlaps, roundUpToSlot } from "./time";
+
+describe("isWeekday", () => {
+  it.each([
+    ["2026-11-30", true], // Monday
+    ["2026-12-04", true], // Friday
+    ["2026-12-05", false], // Saturday
+    ["2026-12-06", false], // Sunday
+  ])("%s -> %s", (date, expected) => {
+    expect(isWeekday(date)).toBe(expected);
+  });
+
+  it("rejects a malformed date", () => {
+    expect(() => isWeekday("not-a-date")).toThrow(RangeError);
+  });
+});
 
 describe("roundUpToSlot", () => {
   it.each([
