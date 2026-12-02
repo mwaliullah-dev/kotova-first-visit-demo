@@ -1,6 +1,6 @@
 // All Finnish UI text, plus helpers that format dates, times and durations in Finnish.
 // The UI is Finnish-only (PLAN.md); code, names and comments stay in English.
-import type { CheckId, MessageParams } from "@/lib/scheduling/types";
+import type { CheckId, CheckResponse, MessageParams } from "@/lib/scheduling/types";
 
 // Minutes -> e.g. "3 h", "2 h 15 min", "45 min".
 export function formatDuration(minutes: number): string {
@@ -122,7 +122,41 @@ export const fi = {
     doesNotFit: "Aika ei enää sovi. Tarkista uudelleen.",
     failed: "Varaus epäonnistui. Yritä uudelleen.",
   },
+  suggestions: {
+    heading: "Vaihtoehdot",
+    intro: "Valitse vaihtoehto, niin se tarkistetaan heti.",
+    // Keys match CheckResponse.suggestions, so every group has a heading.
+    groups: {
+      sameCleaner: "Sama siivooja, eri aika",
+      otherCleaners: "Toinen siivooja, sama aika",
+      otherDays: "Toinen päivä",
+    } satisfies Record<keyof CheckResponse["suggestions"], string>,
+    // e.g. "Aino, Torstai 3.12.2026, klo 8.30–11.30"
+    option: (cleaner: string, date: string, time: string) => `${cleaner}, ${date}, klo ${time}`,
+    emptyGroup: "Ei vaihtoehtoja.",
+    none: "Sopivia vaihtoehtoja ei löytynyt. Kokeile toista päivää tai lisäystä.",
+    unknownCleaner: "Tuntematon siivooja",
+  },
 };
+
+// Finnish reasons for the engine's suggestions (messageKey + params).
+const suggestionMessages: Record<string, (p: MessageParams) => string> = {
+  "suggestion.sameCleaner": () => "Sopiva aika lähellä toivottua aikaa.",
+  "suggestion.otherCleaner": (p) => {
+    const count = Number(p.visitCount);
+    // Finnish: "1 käynti" but "0 käyntiä" / "2 käyntiä".
+    const visits = `${count} ${count === 1 ? "käynti" : "käyntiä"}`;
+    return `Lisää matkaa ${p.addedTravelMinutes} min, ${visits} päivässä.`;
+  },
+  // The engine uses the requested time if it fits that day, otherwise the earliest that fits.
+  "suggestion.otherDay": () => "Sama siivooja toisena arkipäivänä.",
+};
+
+export function suggestionMessage(messageKey: string, params: MessageParams): string {
+  const message = suggestionMessages[messageKey];
+  // Same as checkMessage: an unknown key must not crash the page.
+  return message ? message(params) : fi.result.unknownMessage;
+}
 
 // Finnish sentences for the engine's check results (messageKey + params).
 // Params are numbers sent by the server; times are minutes from midnight.

@@ -10,6 +10,7 @@ import type {
   Cleaner,
   Customer,
   Settings,
+  Suggestion,
   Visit,
 } from "@/lib/scheduling/types";
 import { BookingConfirmation, type Confirmation } from "./BookingConfirmation";
@@ -121,8 +122,11 @@ export function BookingPanel(props: Props) {
     if (book.status !== "booking") setBook({ status: "idle" });
   }
 
-  async function runCheck() {
-    if (locked || !request || !key) return;
+  // Takes the request as an argument (not from the render) so that pickSuggestion can
+  // check the new values right away, before React has re-rendered with them.
+  async function runCheck(request: BookingRequest) {
+    if (locked) return;
+    const key = requestKey(request, dataVersion);
     const id = ++latestCheck.current;
     setCheck({ status: "checking", key });
     setBook({ status: "idle" });
@@ -146,6 +150,20 @@ export function BookingPanel(props: Props) {
         setCheck({ status: "error", key, message: fi.result.checkFailed });
       }
     }
+  }
+
+  // A suggestion fills in the form fields and is checked again on the server at once.
+  // Booking stays disabled until that new check says it fits, because canBook needs a
+  // "done" result for exactly the current form values.
+  function pickSuggestion(suggestion: Suggestion) {
+    if (locked || !request) return;
+    setCleanerId(suggestion.cleanerId);
+    setStartMinute(suggestion.startMinute);
+    // Only change the date when it differs: BookingApp shows "loading" on a date change
+    // and reloads only when the date really changes, so the same date would stay loading.
+    if (suggestion.date !== date) onDateChange(suggestion.date);
+    const { cleanerId, date: suggestedDate, startMinute } = suggestion;
+    void runCheck({ ...request, cleanerId, date: suggestedDate, startMinute });
   }
 
   async function runBook() {
@@ -223,7 +241,7 @@ export function BookingPanel(props: Props) {
           className={styles.form}
           onSubmit={(e) => {
             e.preventDefault();
-            void runCheck();
+            if (request) void runCheck(request);
           }}
         >
           <label className={styles.field}>
@@ -362,7 +380,13 @@ export function BookingPanel(props: Props) {
         </form>
       </section>
 
-      <ResultPanel check={checkView} book={book} />
+      <ResultPanel
+        check={checkView}
+        book={book}
+        cleaners={cleaners}
+        suggestionsDisabled={locked}
+        onPickSuggestion={pickSuggestion}
+      />
     </div>
   );
 }
