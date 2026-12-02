@@ -103,6 +103,16 @@ export type Suggestion = {
   params: MessageParams;
 };
 
+// All demo data, shaped like the future database tables (PLAN.md section 3).
+export type ScheduleData = {
+  areas: Area[];
+  travelTimes: TravelTime[];
+  cleaners: Cleaner[];
+  customers: Customer[];
+  visits: Visit[];
+  settings: Settings;
+};
+
 // A visit placed on a specific cleaner's specific day.
 export type ScheduledVisit = PlacedVisit & {
   cleanerId: string;

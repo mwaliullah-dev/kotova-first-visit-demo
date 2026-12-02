@@ -18,8 +18,20 @@ export function endMinute(startMinute: number, durationMinutes: number): number 
 // Uses Date only to find the weekday of a calendar day: building it in UTC means
 // the server's time zone cannot shift the day. Times of day never use Date.
 export function isWeekday(date: string): boolean {
-  const weekday = toUtcDate(date).getUTCDay(); // 0 = Sunday
-  return weekday >= 1 && weekday <= 5;
+  return dayOfWeek(date) <= 5;
+}
+
+// Day of the week, Finnish style: 1 = Monday … 7 = Sunday.
+export function dayOfWeek(date: string): number {
+  const weekday = toUtcDate(date).getUTCDay(); // JavaScript: 0 = Sunday … 6 = Saturday
+  return weekday === 0 ? 7 : weekday;
+}
+
+// The date `days` days after `date` (negative goes back). Rolls over months and years.
+export function addDays(date: string, days: number): string {
+  const result = toUtcDate(date);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10); // back to YYYY-MM-DD
 }
 
 // The next `count` weekdays after `date` (not including `date`), skipping weekends.
