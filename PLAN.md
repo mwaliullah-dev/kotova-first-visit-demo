@@ -162,7 +162,7 @@ For every step: keep the diff small, read it, run the acceptance checks, then co
 
 Migrations need a direct connection because the pooler does not support every session feature they use. In CI and with local Postgres, both variables point to the same database.
 
-Add `drizzle.config.ts`, `src/db/schema.ts` and `src/db/index.ts` (one shared `pg` pool). Add `db:generate`, which writes SQL migration files you commit, `db:migrate`, and `db:seed`, which loads the same sample data. Rewrite the inside of `store.ts` to use the database. `resetDemo()` deletes all rows, then re-seeds, inside one transaction. Update the CI workflow so it:
+Add `drizzle.config.ts`, `src/db/schema.ts` and `src/db/index.ts` (one shared `pg` pool). Add `db:generate`, which writes SQL migration files you commit, `db:migrate`, and `db:seed`, which loads the same sample data. Rewrite the inside of `store.ts` to use the database. `resetDemo()` deletes all rows, then re-seeds, inside one transaction. The in-memory `withBookingLock()` only protects one server process, so make the database protect concurrent bookings across several server instances too: no duplicate first visit for a customer and no overlapping visits for a cleaner. Agree the approach before implementing it. Update the CI workflow so it:
 1. starts a `postgres:16` service container
 2. runs `db:migrate`
 3. runs `db:seed` (fictional data)
@@ -198,7 +198,7 @@ Keep the deployed sample data from going stale without losing bookings: as days 
    - login and roles
    - customer-preferred times
    - visits that need several cleaners
-   - two supervisors booking the same slot at the same time
+   - two supervisors booking the same slot at the same time on **several server instances**. Within one server process this is already handled: bookings and resets run one at a time behind an in-memory lock (`withBookingLock()` in `store.ts`). Protection across instances needs the database and is deferred to step 10.
 
 ## 8. Out of scope
 

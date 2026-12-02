@@ -15,6 +15,7 @@ import {
   getReferenceData,
   getVisits,
   resetDemo,
+  withBookingLock,
 } from "./store";
 
 const TODAY = "2026-12-02"; // Wednesday, so it is also the worked-example day
@@ -153,5 +154,37 @@ describe("store", () => {
     await resetDemo();
     expect(await getDay(TODAY)).toEqual(before);
     expect((await getNewCustomers()).map((c) => c.id)).toContain("n1");
+  });
+});
+
+describe("withBookingLock", () => {
+  // Real timers: only Date is faked in this file, so setTimeout really waits.
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("runs locked operations one at a time, in call order", async () => {
+    const events: string[] = [];
+    const slow = withBookingLock(async () => {
+      events.push("a start");
+      await wait(20); // without the lock, b would start during this wait
+      events.push("a end");
+      return "a";
+    });
+    const fast = withBookingLock(async () => {
+      events.push("b start");
+      events.push("b end");
+      return "b";
+    });
+    expect(await Promise.all([slow, fast])).toEqual(["a", "b"]);
+    expect(events).toEqual(["a start", "a end", "b start", "b end"]);
+  });
+
+  it("releases the lock when an operation throws", async () => {
+    const failing = withBookingLock(async () => {
+      await wait(5);
+      throw new Error("boom");
+    });
+    const next = withBookingLock(async () => "ran");
+    await expect(failing).rejects.toThrow("boom"); // the caller still sees the error
+    expect(await next).toBe("ran"); // and the next operation is not stuck
   });
 });

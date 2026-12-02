@@ -70,6 +70,24 @@ export async function addVisit(visit: Omit<Visit, "id">): Promise<Visit> {
   return copy(saved);
 }
 
+// The end of the queue of locked operations. It never rejects (see below).
+let lockTail: Promise<void> = Promise.resolve();
+
+// Runs `fn` only after every earlier locked operation has finished, so booking writes
+// and resets happen one at a time. Callers put "check, then save" inside it.
+// This protects a single server process only; step 10 replaces the inside with a
+// database transaction that also works across several server instances.
+export function withBookingLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = lockTail.then(fn);
+  // The next caller waits for this run whether it succeeds or throws, so an error
+  // never leaves the lock stuck. The caller still gets the error from `run`.
+  lockTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
 // Restores the sample data, dropping every booking made in the demo.
 export async function resetDemo(): Promise<void> {
   data = freshData();
