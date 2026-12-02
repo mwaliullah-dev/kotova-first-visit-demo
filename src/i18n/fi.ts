@@ -1,5 +1,20 @@
 // All Finnish UI text, plus helpers that format dates, times and durations in Finnish.
 // The UI is Finnish-only (PLAN.md); code, names and comments stay in English.
+import type { CheckId, MessageParams } from "@/lib/scheduling/types";
+
+// Minutes -> e.g. "3 h", "2 h 15 min", "45 min".
+export function formatDuration(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  if (rest === 0) return `${hours} h`;
+  return `${hours} h ${rest} min`;
+}
+
+// e.g. 50 -> "50 %", 12.5 -> "12,5 %" (Finnish decimal comma and a space before %).
+export function formatPercent(value: number): string {
+  return `${new Intl.NumberFormat("fi-FI").format(value)} %`;
+}
 
 // Minutes from midnight -> Finnish 24-hour time, e.g. 540 -> "9.00", 735 -> "12.15".
 export function formatTime(minute: number): string {
@@ -53,4 +68,89 @@ export const fi = {
     firstVisit: "Ensikäynti",
     unknownCustomer: "Tuntematon asiakas",
   },
+  form: {
+    heading: "Uusi ensikäynti",
+    customer: "Asiakas",
+    chooseCustomer: "Valitse asiakas",
+    regularDuration: (duration: string) => `tavallisesti ${duration}`,
+    cleaner: "Siivooja",
+    date: "Päivä",
+    time: "Aloitusaika",
+    extraPercent: "Ensikäynnin lisäys (%)",
+    extraPercentInvalid: "Anna lisäys lukuna, joka on 0 tai suurempi.",
+    loadingCustomers: "Ladataan asiakkaita…",
+    customersFailed: "Asiakkaiden lataus epäonnistui.",
+    noCustomers: "Kaikilla uusilla asiakkailla on jo ensikäynti.",
+    loadingSettings: "Ladataan asetuksia…",
+    check: "Tarkista",
+    checking: "Tarkistetaan…",
+    book: "Varaa",
+    booking: "Varataan…",
+    bookHint: "Varaus on mahdollinen, kun tarkistus menee läpi.",
+  },
+  result: {
+    heading: "Tarkistus",
+    idle: "Valitse tiedot ja paina Tarkista.",
+    checking: "Tarkistetaan…",
+    duration: (total: string, regular: string, percent: string) =>
+      `Ensikäynnin kesto ${total} (tavallisesti ${regular}, lisäys ${percent}).`,
+    fits: "Aika sopii. Voit varata sen.",
+    doesNotFit: "Aika ei sovi.",
+    passed: "Kunnossa",
+    failed: "Ei sovi",
+    invalidInput: "Tarkista lomakkeen tiedot.",
+    checkFailed: "Tarkistus epäonnistui. Yritä uudelleen.",
+    unknownMessage: "Tuntematon tulos.",
+    checkLabels: {
+      workingHours: "Työaika",
+      overlap: "Päällekkäisyys",
+      travel: "Matka-aika",
+      lunch: "Lounastauko",
+    } satisfies Record<CheckId, string>,
+  },
+  confirmation: {
+    heading: "Varaus onnistui!",
+    customer: "Asiakas",
+    cleaner: "Siivooja",
+    date: "Päivä",
+    time: "Aika",
+    duration: "Kesto",
+    newBooking: "Tee uusi varaus",
+  },
+  booking: {
+    alreadyBooked: "Asiakkaalla on jo ensikäynti.",
+    doesNotFit: "Aika ei enää sovi. Tarkista uudelleen.",
+    failed: "Varaus epäonnistui. Yritä uudelleen.",
+  },
 };
+
+// Finnish sentences for the engine's check results (messageKey + params).
+// Params are numbers sent by the server; times are minutes from midnight.
+const checkMessages: Record<string, (p: MessageParams) => string> = {
+  "workingHours.ok": () => "Käynti on työajan sisällä.",
+  "workingHours.weekend": () => "Viikonloppuna ei tehdä käyntejä.",
+  "workingHours.tooEarly": (p) =>
+    `Käynti alkaa ennen työajan alkua (klo ${formatTime(Number(p.workStartMinute))}).`,
+  "workingHours.tooLate": (p) =>
+    `Käynti päättyy klo ${formatTime(Number(p.endMinute))}, mutta työaika päättyy klo ${formatTime(Number(p.workEndMinute))}.`,
+  "overlap.ok": () => "Ei päällekkäisiä käyntejä.",
+  "overlap.conflict": (p) =>
+    `Menee päällekkäin käynnin ${formatTimeRange(Number(p.otherStartMinute), Number(p.otherEndMinute) - Number(p.otherStartMinute))} kanssa.`,
+  "travel.ok": () => "Matka-aika riittää.",
+  // A negative gap means the visits overlap: say there is no time, not "-105 min".
+  "travel.tooShort": (p) =>
+    Number(p.gapMinutes) < 0
+      ? `Käyntien väliin ei jää aikaa matkalle, joka vie ${p.requiredMinutes} min.`
+      : `Käyntien väliin jää ${p.gapMinutes} min, mutta matka vie ${p.requiredMinutes} min.`,
+  "lunch.ok": (p) =>
+    `Lounaalle jää ${p.availableMinutes} min (tarvitaan ${p.requiredMinutes} min).`,
+  "lunch.noRoom": (p) =>
+    `Lounaalle jää vain ${p.availableMinutes} min, tarvitaan ${p.requiredMinutes} min.`,
+  "lunch.notNeeded": () => "Lounastaukoa ei tarvita, koska päivässä on vain yksi käynti.",
+};
+
+export function checkMessage(messageKey: string, params: MessageParams): string {
+  const message = checkMessages[messageKey];
+  // An unknown key should never happen, but must not crash the page.
+  return message ? message(params) : fi.result.unknownMessage;
+}

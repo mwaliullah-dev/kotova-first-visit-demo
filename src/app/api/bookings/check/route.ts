@@ -2,6 +2,7 @@
 // whether it fits and suggestions. Saves nothing.
 import { evaluateBooking } from "@/lib/api/evaluate";
 import { badRequest, parseBooking } from "@/lib/api/schemas";
+import type { CheckResponse } from "@/lib/scheduling/types";
 
 export async function POST(request: Request) {
   const parsed = await parseBooking(request);
@@ -13,5 +14,6 @@ export async function POST(request: Request) {
   }
 
   const { durationMinutes, checks, feasible, suggestions } = result.evaluation;
-  return Response.json({ durationMinutes, checks, feasible, suggestions });
+  const response: CheckResponse = { durationMinutes, checks, feasible, suggestions };
+  return Response.json(response);
 }

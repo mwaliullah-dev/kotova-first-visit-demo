@@ -32,14 +32,6 @@
   gap: 12px;
 }
 
-.sectionHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .field {
   display: flex;
   flex-direction: column;
@@ -120,9 +112,103 @@
   }
 }
 
+/* Booking form and result side by side on wide screens, stacked on narrow ones. */
+.bookingLayout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 6px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.checks {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pass,
+.fail {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.icon {
+  font-weight: 700;
+  min-width: 1em;
+}
+
+.pass .icon {
+  color: #2f7d32;
+}
+
+.fail .icon {
+  color: #b00020;
+}
+
+.success {
+  color: #2f7d32;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pass .icon,
+  .success {
+    color: #81c784;
+  }
+
+  .fail .icon {
+    color: #ff8a80;
+  }
+}
+
+/* Booking confirmation: labels on the left, values on the right. */
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+}
+
+.details dt {
+  font-weight: 600;
+}
+
+/* Visible only to screen readers. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 /* CSS Modules only allow selectors with a local class, so these sit under .page. */
 .page button,
-.page input {
+.page input,
+.page select {
   font: inherit;
   padding: 6px 10px;
 }

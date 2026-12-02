@@ -123,6 +123,18 @@ export type ScheduleResponse = {
   settings: Settings;
 };
 
+// Response of POST /api/bookings/check.
+export type CheckResponse = {
+  durationMinutes: number;
+  checks: CheckResult[];
+  feasible: boolean;
+  suggestions: {
+    sameCleaner: Suggestion[];
+    otherCleaners: Suggestion[];
+    otherDays: Suggestion[];
+  };
+};
+
 // A visit placed on a specific cleaner's specific day.
 export type ScheduledVisit = PlacedVisit & {
   cleanerId: string;

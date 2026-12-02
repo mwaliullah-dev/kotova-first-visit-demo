@@ -153,6 +153,11 @@ All UI text goes through `src/i18n/fi.ts` (added in 7a). Check and suggestion se
 **Step 9: Playwright (few and focused) and GitHub Actions CI.**
 - UI: worked example → lunch conflict shown → click the 08:30 suggestion → the visit appears in the schedule.
 - UI: reset restores the sample data.
+- UI, concurrency (deferred from step 7b; delay or fail the API with Playwright's `page.route`):
+  - With a delayed booking response, clicking "Varaa" repeatedly sends only one `POST /api/bookings`.
+  - While a booking is being saved, every form field, "Tarkista" and "Palauta demotiedot" are disabled.
+  - While a reset is in progress, the form fields, "Tarkista" and "Varaa" are disabled.
+  - After a failed booking or reset request, an error is shown and the controls work again.
 - API: `409` at 09:00 and `201` at 08:30, sent directly to the API (the server must not trust the UI). `400` for a bad date or minute, a negative %, or an unknown customer. A second first-visit booking for the same customer → `409`, and the customer is gone from the new-customer list.
 - CI workflow: `npm ci` → lint → typecheck → unit → build → Playwright, uploading the report if it fails.
 
