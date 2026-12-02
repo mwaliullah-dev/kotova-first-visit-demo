@@ -147,11 +147,43 @@ All UI text goes through `src/i18n/fi.ts` (added in 7a). Check and suggestion se
 
 ✅ The worked example works end to end by clicking.
 
+#### Design brief (applies to Step 7d)
+
+- **Technical:** CSS Modules, no new dependencies, Finnish text only via `fi.ts`, light mode only (`color-scheme: light`), system font stack.
+- **Colours,** defined as CSS variables in one file:
+  - Navy `#213F80`: header (sampled from kotova.fi)
+  - Royal blue `#4054B2`: interactive elements, existing visits
+  - Golden yellow `#F4B400`: only as a fill with navy text
+  - Emerald `#107052`: passed checks, booked first visit
+  - Red `#B42318`: failed checks
+  - Off-white `#F7FAFD`: page background
+  - White: cards
+  - Secondary text has at least 4.5:1 contrast.
+- **Layout:** compact header; form and result above the fold on a laptop; two columns on wide screens, stacked below about 700px; body text at least 14px.
+- **Form:** the start time is a dropdown in 15-min steps within working hours. The extra % label is "Ensikäynnin lisäaika (%)". "Varaa" is enabled only when the latest check passed and nothing has changed since.
+- **Results and suggestions:** each check shows an icon, a status word and a colour. Each suggestion card shows its reason (added travel, visits that day). There is no "show all options" feature.
+- **Timeline:** one column per cleaner. Hours come from the settings, and the visible range extends if a checked block falls outside them. A block's position comes from `startMinute` and `durationMinutes`. Block states, each labelled with text:
+  - royal blue, solid: existing regular visit
+  - red, dashed, "Ei sovi": checked, does not fit
+  - yellow, dashed, "Ehdotus": checked, fits, not booked
+  - emerald, solid, "Varattu": booked first visit
+- **Previews** appear only after a check, are cleared when any form field changes, and are drawn semi-transparent on top of existing blocks.
+- No features beyond this plan. Do not refactor unrelated code.
+
+**Step 7d: Visual design.** Apply the design brief above in small substeps. Only markup, CSS and `fi.ts` change (plus the preview hand-off in 7d-4). Booking behaviour, the scheduling rules, the API contracts and the concurrency protections stay unchanged. Each substep runs lint, typecheck, unit tests and build, and the worked example is clicked through in the browser.
+
+- **7d-1: Theme, header, layout and form.** Colour variables, light mode only and the system font in `globals.css`. A compact navy header holding the demo notice and the reset button. Two columns on wide screens, stacked below about 700px. Styled form fields and buttons, and the label "Ensikäynnin lisäaika (%)".
+- **7d-2: Check results and suggestion cards.** Each check row gets an icon, a status word and a colour. Suggestions become clickable cards with their reason. Restyled booking confirmation.
+- **7d-3: Timeline.** One column per cleaner with an hour axis from the settings. Visits are positioned blocks: royal blue for regular visits, emerald "Varattu" for booked first visits. Visit times stay readable as text.
+- **7d-4: Check previews.** `BookingPanel` passes the latest checked visit up to `BookingApp`. The timeline draws it as a red "Ei sovi" or yellow "Ehdotus" dashed, semi-transparent block, extends the visible range if needed, and clears it when any form field changes.
+
+✅ Each substep: lint, typecheck, unit tests and build pass, and the worked example works by clicking. After 7d-4: 09:00 shows a red "Ei sovi" preview, choosing 08:30 shows a yellow "Ehdotus" preview, and after "Varaa" an emerald "Varattu" block appears.
+
 **Step 8: Finnish UI text review.** Review all Finnish text in `fi.ts` and keep it short, simple and consistent. Format dates with `Intl.DateTimeFormat('fi-FI')` (1.12.2026) and show 24-hour times (klo 9.00) the same way everywhere. Move any remaining hard-coded UI strings into `fi.ts`.
 ✅ No hard-coded UI strings are left outside `fi.ts`, and dates and times use the same Finnish format everywhere.
 
 **Step 9: Playwright (few and focused) and GitHub Actions CI.**
-- UI: worked example → lunch conflict shown → click the 08:30 suggestion → the visit appears in the schedule.
+- UI: worked example → lunch conflict and red preview → click the 08:30 suggestion → the check re-runs and the yellow preview appears → click "Varaa" → the emerald block appears. Tests assert text, never colours.
 - UI: reset restores the sample data.
 - UI, concurrency (deferred from step 7b; delay or fail the API with Playwright's `page.route`):
   - With a delayed booking response, clicking "Varaa" repeatedly sends only one `POST /api/bookings`.
