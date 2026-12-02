@@ -30,3 +30,27 @@ export function hourMarks(rangeStart: number, rangeEnd: number): number[] {
   }
   return marks;
 }
+
+// The latest checked visit, drawn on the timeline as a preview until the form changes.
+export type TimelinePreview = {
+  cleanerId: string;
+  date: string; // YYYY-MM-DD
+  startMinute: number;
+  durationMinutes: number;
+  fits: boolean; // true: yellow "Ehdotus", false: red "Ei sovi"
+};
+
+// The part of the day to show: the working hours, widened to full hours when a block
+// (the preview) starts earlier or ends later, so it is never drawn outside the timeline.
+export function visibleRange(
+  workStart: number,
+  workEnd: number,
+  block: { startMinute: number; durationMinutes: number } | null,
+): { start: number; end: number } {
+  if (!block) return { start: workStart, end: workEnd };
+  const blockEnd = block.startMinute + block.durationMinutes;
+  return {
+    start: block.startMinute < workStart ? Math.floor(block.startMinute / 60) * 60 : workStart,
+    end: blockEnd > workEnd ? Math.ceil(blockEnd / 60) * 60 : workEnd,
+  };
+}

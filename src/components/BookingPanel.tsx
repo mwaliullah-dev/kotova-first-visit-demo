@@ -1,7 +1,7 @@
 "use client";
 // The booking form and its result panel. It sends the form to the API: the server
 // runs every rule, so this file contains no scheduling logic.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fi, formatDuration, formatTime } from "@/i18n/fi";
 import { SLOT_MINUTES } from "@/lib/scheduling/time";
 import type {
@@ -15,6 +15,7 @@ import type {
 } from "@/lib/scheduling/types";
 import { BookingConfirmation, type Confirmation } from "./BookingConfirmation";
 import { type BookView, type CheckView, ResultPanel } from "./ResultPanel";
+import type { TimelinePreview } from "./timeline";
 import styles from "./ui.module.css";
 
 export type CustomersState =
@@ -33,6 +34,7 @@ type Props = {
   onNewBooking: () => void; // gives a fresh form (BookingApp remounts this component)
   resetting: boolean; // true while the demo data is being reset
   onSavingChange: (saving: boolean) => void; // lets BookingApp block reset during a save
+  onPreviewChange: (preview: TimelinePreview | null) => void; // the timeline draws it
 };
 
 type BookingRequest = {
@@ -76,7 +78,7 @@ const JSON_HEADERS = { "content-type": "application/json" };
 
 export function BookingPanel(props: Props) {
   const { date, onDateChange, customers, cleaners, settings, dataVersion } = props;
-  const { onBooked, onNewBooking, resetting, onSavingChange } = props;
+  const { onBooked, onNewBooking, resetting, onSavingChange, onPreviewChange } = props;
 
   // The customer must be chosen by the user. For the other fields, empty or null
   // means "not chosen yet" and the defaults below are used instead.
@@ -114,6 +116,39 @@ export function BookingPanel(props: Props) {
   // While a booking is being saved or the demo is being reset, the form is read-only.
   const locked = book.status === "booking" || resetting;
   const canBook = current?.status === "done" && current.result.feasible && !locked;
+
+  // The timeline preview comes from the same result: `current` only exists for a finished
+  // check of exactly the current form values, so an edit, a newer check or a stale
+  // response means no preview. Plain values, so the effect below only runs when one changes.
+  const done = current?.status === "done" ? current.result : null;
+  const previewCleaner = done && request ? request.cleanerId : null;
+  const previewDate = done && request ? request.date : null;
+  const previewStart = done && request ? request.startMinute : null;
+  const previewDuration = done ? done.durationMinutes : null;
+  const previewFits = done ? done.feasible : null;
+
+  // Tell BookingApp, which passes the preview to the timeline. On unmount (a new form
+  // after a booking or a reset) the preview is cleared.
+  useEffect(() => {
+    if (
+      previewCleaner === null ||
+      previewDate === null ||
+      previewStart === null ||
+      previewDuration === null ||
+      previewFits === null
+    ) {
+      onPreviewChange(null);
+      return;
+    }
+    onPreviewChange({
+      cleanerId: previewCleaner,
+      date: previewDate,
+      startMinute: previewStart,
+      durationMinutes: previewDuration,
+      fits: previewFits,
+    });
+    return () => onPreviewChange(null);
+  }, [previewCleaner, previewDate, previewStart, previewDuration, previewFits, onPreviewChange]);
 
   // Any edit makes the old result outdated and drops any check still in flight.
   function edited() {

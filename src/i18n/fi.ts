@@ -69,6 +69,8 @@ export const fi = {
     noCleaners: "Ei siivoojia.",
     noVisits: "Ei käyntejä.",
     booked: "Varattu", // label on a booked first visit in the timeline
+    previewFits: "Ehdotus", // checked, fits, not booked yet
+    previewFails: "Ei sovi", // checked, does not fit
     unknownCustomer: "Tuntematon asiakas",
   },
   form: {

@@ -120,3 +120,54 @@
   color: var(--color-emerald);
   font-weight: 700;
 }
+
+/* Preview of the checked visit, on top of the visits (z-index) but semi-transparent.
+   It starts 35% in from the left, so the time and name of a visit underneath stay
+   visible, and it ignores the mouse so it never blocks anything. */
+.previewFits,
+.previewFails {
+  position: absolute;
+  z-index: 1;
+  left: 35%;
+  right: 4px;
+  padding: 4px;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-start;
+  border: 2px dashed;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+/* Does not fit: red dashed outline, light red tint. */
+.previewFails {
+  border-color: var(--color-red);
+  background: color-mix(in srgb, var(--color-red) 15%, transparent);
+}
+
+/* Fits, not booked: yellow dashed outline, light yellow tint. */
+.previewFits {
+  border-color: var(--color-yellow);
+  background: color-mix(in srgb, var(--color-yellow) 25%, transparent);
+}
+
+/* The state word and time in a solid pill, readable over any block. */
+.previewPill {
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.previewFails .previewPill {
+  background: var(--color-red);
+  color: var(--color-on-dark);
+}
+
+/* Yellow only as a fill with navy text (design brief). */
+.previewFits .previewPill {
+  background: var(--color-yellow);
+  color: var(--color-navy);
+}

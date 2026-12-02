@@ -1,16 +1,22 @@
 // One day's schedule as a timeline: an hour axis plus one column per cleaner, with each
-// visit drawn as a block at its time. The visible hours come from the server's settings.
+// visit drawn as a block at its time. The visible hours come from the server's settings,
+// widened if the checked visit (the preview) falls outside them.
 import type { CSSProperties } from "react";
 import { fi, formatDate, formatTime, formatTimeRange } from "@/i18n/fi";
 import type { ScheduleResponse } from "@/lib/scheduling/types";
 import styles from "./DaySchedule.module.css";
-import { blockPosition, hourMarks } from "./timeline";
+import { blockPosition, hourMarks, type TimelinePreview, visibleRange } from "./timeline";
 import ui from "./ui.module.css";
 
-export function DaySchedule({ schedule }: { schedule: ScheduleResponse }) {
+type Props = { schedule: ScheduleResponse; preview: TimelinePreview | null };
+
+export function DaySchedule({ schedule, preview }: Props) {
   const { date, cleaners, visits, customers, settings } = schedule;
-  const rangeStart = settings.workStartMinute;
-  const rangeEnd = settings.workEndMinute;
+  // Only for this day: while another day's schedule loads, the preview must not be drawn here.
+  const shown = preview?.date === date ? preview : null;
+  const range = visibleRange(settings.workStartMinute, settings.workEndMinute, shown);
+  const rangeStart = range.start;
+  const rangeEnd = range.end;
   const marks = hourMarks(rangeStart, rangeEnd);
   const customerName = (id: string) =>
     customers.find((c) => c.id === id)?.name ?? fi.schedule.unknownCustomer;
@@ -93,6 +99,9 @@ export function DaySchedule({ schedule }: { schedule: ScheduleResponse }) {
                       })}
                     </ol>
                   )}
+                  {shown?.cleanerId === cleaner.id && (
+                    <PreviewBlock preview={shown} rangeStart={rangeStart} rangeEnd={rangeEnd} />
+                  )}
                 </div>
               </section>
             );
@@ -100,5 +109,30 @@ export function DaySchedule({ schedule }: { schedule: ScheduleResponse }) {
         </div>
       </div>
     </>
+  );
+}
+
+type PreviewProps = { preview: TimelinePreview; rangeStart: number; rangeEnd: number };
+
+// The checked, not yet booked visit: red dashed "Ei sovi" or yellow dashed "Ehdotus".
+// Semi-transparent and drawn on top; its text sits in a solid pill so it stays readable.
+function PreviewBlock({ preview, rangeStart, rangeEnd }: PreviewProps) {
+  const { startMinute, durationMinutes, fits } = preview;
+  const { topPercent, heightPercent } = blockPosition(
+    startMinute,
+    durationMinutes,
+    rangeStart,
+    rangeEnd,
+  );
+  return (
+    <div
+      className={fits ? styles.previewFits : styles.previewFails}
+      style={{ top: `${topPercent}%`, height: `${heightPercent}%` }}
+    >
+      <span className={styles.previewPill}>
+        {fits ? fi.schedule.previewFits : fi.schedule.previewFails}{" "}
+        {formatTimeRange(startMinute, durationMinutes)}
+      </span>
+    </div>
   );
 }

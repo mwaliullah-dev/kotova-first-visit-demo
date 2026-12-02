@@ -1,6 +1,6 @@
 // Tests for the timeline position helpers (display arithmetic only).
 import { describe, expect, it } from "vitest";
-import { blockPosition, hourMarks } from "./timeline";
+import { blockPosition, hourMarks, visibleRange } from "./timeline";
 
 const DAY_START = 8 * 60; // 08:00
 const DAY_END = 17 * 60; // 17:00
@@ -32,5 +32,31 @@ describe("hourMarks", () => {
 
   it("starts at the first full hour when the range starts mid-hour", () => {
     expect(hourMarks(8 * 60 + 30, 10 * 60)).toEqual([540, 600]);
+  });
+});
+
+describe("visibleRange", () => {
+  it("shows the working hours when there is no preview", () => {
+    expect(visibleRange(DAY_START, DAY_END, null)).toEqual({ start: DAY_START, end: DAY_END });
+  });
+
+  it("keeps the working hours when the preview fits inside them", () => {
+    const preview = { startMinute: 9 * 60, durationMinutes: 180 };
+    expect(visibleRange(DAY_START, DAY_END, preview)).toEqual({ start: DAY_START, end: DAY_END });
+  });
+
+  it("extends the end when the preview ends after 17:00 (15:00 + 3 h -> 18:00)", () => {
+    const preview = { startMinute: 15 * 60, durationMinutes: 180 };
+    expect(visibleRange(DAY_START, DAY_END, preview)).toEqual({ start: DAY_START, end: 18 * 60 });
+  });
+
+  it("rounds a mid-hour overrun out to the next full hour (16:45 + 45 min -> 18:00)", () => {
+    const preview = { startMinute: 16 * 60 + 45, durationMinutes: 45 };
+    expect(visibleRange(DAY_START, DAY_END, preview).end).toBe(18 * 60);
+  });
+
+  it("extends the start down to a full hour when the preview starts before the day", () => {
+    const preview = { startMinute: 7 * 60 + 30, durationMinutes: 60 };
+    expect(visibleRange(DAY_START, DAY_END, preview).start).toBe(7 * 60);
   });
 });

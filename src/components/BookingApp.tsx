@@ -8,6 +8,7 @@ import type { Cleaner, Customer, ScheduleResponse, Settings } from "@/lib/schedu
 import { BookingPanel, type CustomersState } from "./BookingPanel";
 import { DaySchedule } from "./DaySchedule";
 import { DemoBanner } from "./DemoBanner";
+import type { TimelinePreview } from "./timeline";
 import styles from "./ui.module.css";
 
 type LoadState =
@@ -59,6 +60,8 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
   // the other's button (the server lock also serialises them).
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  // The latest checked visit, drawn on the timeline (set by BookingPanel).
+  const [preview, setPreview] = useState<TimelinePreview | null>(null);
   // Changing this number makes the effects below load the data again.
   const [reloadCount, setReloadCount] = useState(0);
 
@@ -153,6 +156,7 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
           onNewBooking={() => setFormKey((n) => n + 1)}
           resetting={resetting}
           onSavingChange={setSaving}
+          onPreviewChange={setPreview}
         />
 
         <section aria-labelledby="schedule-heading" className={styles.section}>
@@ -171,7 +175,7 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
               </button>
             </div>
           )}
-          {schedule.status === "ready" && <DaySchedule schedule={schedule.data} />}
+          {schedule.status === "ready" && <DaySchedule schedule={schedule.data} preview={preview} />}
         </section>
       </main>
     </div>

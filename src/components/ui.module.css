@@ -369,8 +369,8 @@
   margin-top: auto;
   padding-top: 6px;
   color: var(--color-blue);
-  font-size: 0.875rem;
-  font-weight: 600;
+  font-size: 1.125rem; /* 18px */
+  font-weight: 700;
 }
 
 /* Empty group / no alternatives: a quiet dashed note, not an error. */
