@@ -102,3 +102,25 @@ export type Suggestion = {
   messageKey: string;
   params: MessageParams;
 };
+
+// A visit placed on a specific cleaner's specific day.
+export type ScheduledVisit = PlacedVisit & {
+  cleanerId: string;
+  date: string; // YYYY-MM-DD
+};
+
+// Everything the suggestion functions need. `visits` must cover every cleaner on
+// the requested date and on the next 5 weekdays (for the another-day search).
+export type SuggestInput = {
+  request: {
+    cleanerId: string;
+    date: string; // YYYY-MM-DD
+    startMinute: number; // assumed to be on a 15-min step (the API validates this)
+    durationMinutes: number; // already includes the +50%
+    areaId: string;
+  };
+  cleaners: Cleaner[];
+  visits: ScheduledVisit[];
+  travelTimes: TravelTime[];
+  settings: Settings;
+};

@@ -87,15 +87,23 @@ function gapBetween(first: PlacedVisit, second: PlacedVisit, input: CheckInput) 
   };
 }
 
+// The visits just before and just after the new one, by start time (either may be missing).
+// Shared by the travel check and the added-travel ranking in suggest.ts.
+export function neighbours(
+  newVisit: PlacedVisit,
+  existing: PlacedVisit[],
+): { previous?: PlacedVisit; next?: PlacedVisit } {
+  const day = [...existing, newVisit].sort((a, b) => a.startMinute - b.startMinute);
+  const index = day.indexOf(newVisit);
+  return { previous: day[index - 1], next: day[index + 1] };
+}
+
 // The gaps to the visits just before and just after the new one must each cover
 // the travel time between their areas. Gaps between existing visits are not
 // re-checked, because the existing schedule is assumed valid.
 export function checkTravel(input: CheckInput): CheckResult {
   const { newVisit, existing } = input;
-  const day = [...existing, newVisit].sort((a, b) => a.startMinute - b.startMinute);
-  const index = day.indexOf(newVisit);
-  const previous = day[index - 1];
-  const next = day[index + 1];
+  const { previous, next } = neighbours(newVisit, existing);
 
   const gaps = [];
   if (previous) gaps.push(gapBetween(previous, newVisit, input));

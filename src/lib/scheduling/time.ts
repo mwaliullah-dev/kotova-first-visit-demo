@@ -18,12 +18,31 @@ export function endMinute(startMinute: number, durationMinutes: number): number 
 // Uses Date only to find the weekday of a calendar day: building it in UTC means
 // the server's time zone cannot shift the day. Times of day never use Date.
 export function isWeekday(date: string): boolean {
+  const weekday = toUtcDate(date).getUTCDay(); // 0 = Sunday
+  return weekday >= 1 && weekday <= 5;
+}
+
+// The next `count` weekdays after `date` (not including `date`), skipping weekends.
+// Used by the another-day suggestion search.
+export function nextWeekdays(date: string, count: number): string[] {
+  const days: string[] = [];
+  const day = toUtcDate(date);
+  while (days.length < count) {
+    day.setUTCDate(day.getUTCDate() + 1); // also rolls over months and years
+    const next = day.toISOString().slice(0, 10); // back to YYYY-MM-DD
+    if (isWeekday(next)) days.push(next);
+  }
+  return days;
+}
+
+// Parses "YYYY-MM-DD" as midnight UTC, so the server's time zone cannot shift the day.
+function toUtcDate(date: string): Date {
   const [year, month, day] = date.split("-").map(Number);
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Sunday
-  if (Number.isNaN(weekday)) {
+  const result = new Date(Date.UTC(year, month - 1, day));
+  if (Number.isNaN(result.getTime())) {
     throw new RangeError(`date must be YYYY-MM-DD, got "${date}"`);
   }
-  return weekday >= 1 && weekday <= 5;
+  return result;
 }
 
 // True if the ranges [aStart, aEnd) and [bStart, bEnd) share any time.

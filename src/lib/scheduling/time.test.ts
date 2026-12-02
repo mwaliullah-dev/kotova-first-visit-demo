@@ -1,6 +1,27 @@
 // Unit tests for the minute helpers.
 import { describe, expect, it } from "vitest";
-import { endMinute, isWeekday, overlaps, roundUpToSlot } from "./time";
+import { endMinute, isWeekday, nextWeekdays, overlaps, roundUpToSlot } from "./time";
+
+describe("nextWeekdays", () => {
+  it("returns the following weekdays, not including the start date", () => {
+    expect(nextWeekdays("2026-12-02", 2)).toEqual(["2026-12-03", "2026-12-04"]); // Wed -> Thu, Fri
+  });
+
+  it("skips the weekend", () => {
+    // Friday -> Monday–Friday of the next week.
+    expect(nextWeekdays("2026-12-04", 5)).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+    ]);
+  });
+
+  it("rolls over the end of the year", () => {
+    expect(nextWeekdays("2026-12-31", 2)).toEqual(["2027-01-01", "2027-01-04"]); // Thu -> Fri, Mon
+  });
+});
 
 describe("isWeekday", () => {
   it.each([
