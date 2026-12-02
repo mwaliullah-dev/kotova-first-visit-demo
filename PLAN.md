@@ -1,0 +1,203 @@
+# Build plan: First-visit scheduling check (Kotova take-home demo)
+
+## 1. What we are building
+
+A small browser demo for a cleaning company supervisor. The supervisor books a **new customer's first cleaning ("Ensikäynti")**. The app checks whether the visit fits the cleaner's day, explains each check and suggests alternatives when it does not fit.
+
+- **One workflow:** book a first visit for a new customer.
+- **One related exception:** the requested time does not fit (duration, travel, lunch, overlap or working hours). The app shows why and offers alternatives.
+- Fictional data only, a "fictional data" banner and a "reset demo data" button. There is no login, so the demo link opens the app directly.
+- Finnish UI by default with an English toggle.
+
+**Priority:** a working engine and UI come first. Infrastructure is added only after the core works. This is a take-home demo, not a production platform.
+
+### Why this problem (for the write-up)
+
+Kotova's public pages say first cleanings usually take about 50% longer than regular ones ([FAQ](https://kotova.fi/usein-kysyttya/)). They also say cleaners average two sites a day with a 30-minute lunch between them ([Työpaikat](https://kotova.fi/tyopaikat/)). If a first visit is booked with the regular duration, or without room for travel and lunch, the next customer's visit is put at risk. This demo shows how I would approach that. It does **not** claim Kotova's current system has this problem.
+
+### Worked example (used in unit, API and E2E tests)
+
+- A regular visit takes 2 h, so the first visit takes 3 h (+50%). Travel takes 15 min, lunch 30 min, and working hours are Mon–Fri 08:00–18:00.
+- The cleaner already has a visit at **12:15**.
+- **Request 09:00–12:00:** the gap to 12:15 is 15 min. Travel uses all 15, so lunch gets **0 min**. The result is a **conflict (lunch)**.
+- **Request 08:30–11:30:** the gap is 45 min, which is 15 min travel + 30 min lunch. The booking **fits**.
+
+## 2. Scheduling rules (state these assumptions in the write-up)
+
+All times are local Helsinki time. Each time is stored as a date (`YYYY-MM-DD`) plus `startMinute` (minutes from midnight), so there are no time zone bugs.
+
+| Check | Rule | Default |
+|---|---|---|
+| Duration | First visit = regular duration × (1 + extra %), rounded up to 15 min | extra 50%, editable per booking |
+| Working hours | Weekdays only; the visit starts at 08:00 or later and ends by 18:00 | 08:00–18:00 |
+| Overlap | The new visit must not overlap any of the cleaner's existing visits | — |
+| Travel | The gap between consecutive visits must be at least the travel time between their areas | Area table, fallback 15 min |
+| Lunch | With 2+ visits that day, at least one gap between visits must leave 30 min or more **after** travel | 30 min |
+
+**Simplifications to state openly:**
+- Travel from home to the first visit is not counted.
+- Lunch is only required between visits.
+- Travel times come from a small table of fictional areas, not from a maps service.
+
+Every check returns `{ id, passed, messageKey, params }`, for example `lunch / failed / "lunch.noRoom" / { availableMinutes: 0, requiredMinutes: 30 }`. The UI turns this into a sentence in Finnish or English.
+
+### Suggestions when the booking does not fit
+
+1. **Same cleaner, same day, another time:** try start times in 15-min steps, closest to the requested time first. Show up to 3 that pass all checks.
+2. **Same time, another cleaner:** run all checks for each other cleaner. Rank the ones that pass by **total added travel**: travel from their previous visit to the new one, plus travel from the new one to their next visit, minus the travel they already had between those two visits. Ties go to the cleaner with fewer visits that day. Show a reason, for example "Adds 10 min travel, 1 visit that day".
+   Only travel between actual visits counts, because travel from home is excluded (section 2). The edge cases work like this:
+   - **No previous visit:** added travel = travel to the next visit.
+   - **No next visit:** added travel = travel from the previous visit.
+   - **No visits that day:** added travel = 0.
+3. **Another day:** check the next 5 weekdays for the same cleaner. Try the requested time first, otherwise the earliest time that fits.
+
+### Engine design
+
+The engine is **pure functions**: data goes in and a result comes out, with no database, no `fetch` and no `Date.now()`. This makes it easy to unit test. The same functions could later handle sick-leave cover, meaning re-placing a sick cleaner's visits. **Sick cover is not built**; it is listed as a next step.
+
+```
+src/lib/scheduling/
+  types.ts        // Visit, Cleaner, Settings, CheckResult, Suggestion
+  time.ts         // minute helpers, overlaps(), 15-min rounding
+  duration.ts     // firstVisitDuration()
+  checks.ts       // checkWorkingHours, checkOverlap, checkTravel, checkLunch, checkAll
+  suggest.ts      // suggestSameCleaner, suggestOtherCleaners, suggestOtherDays
+  *.test.ts       // Vitest tests next to each file
+```
+
+## 3. Data: sample data first, database later
+
+- **Steps 1–9** use fictional data in TypeScript files (`src/data/sample.ts`). A small store module (`src/data/store.ts`) holds bookings in memory. The API routes only call store functions such as `getDay()`, `getCustomer()`, `addVisit()` and `resetDemo()`.
+- **Step 10** swaps the inside of `store.ts` to PostgreSQL with Drizzle, keeping the same function names, so the API and UI do not change. This step is needed because in-memory data is lost between serverless calls on Vercel. The job ad also stresses databases.
+- Sample dates are calculated from "today" **in the `Europe/Helsinki` time zone**, not the server's local time zone (Vercel and CI run in UTC). They cover this week's and next week's weekdays, so the demo never goes stale. Use `Intl.DateTimeFormat` with `timeZone: 'Europe/Helsinki'` to get today's `YYYY-MM-DD`, then do the weekday maths on date strings. One day must reproduce the worked example.
+
+**Data shape** (also the later DB tables):
+
+| Table | Columns |
+|---|---|
+| `areas` | id, name |
+| `travel_times` | fromAreaId, toAreaId, minutes |
+| `cleaners` | id, name |
+| `customers` | id, name, areaId, regularMinutes, isNew |
+| `visits` | id, customerId, cleanerId, date, startMinute, durationMinutes, kind (`regular` or `first`) |
+| `settings` | firstVisitExtraPercent, lunchMinutes, defaultTravelMinutes, workStartMinute, workEndMinute |
+
+## 4. Tech stack
+
+| Part | Choice | Why |
+|---|---|---|
+| App | Next.js (App Router) + TypeScript | Familiar stack; API route handlers live in `src/app/api/.../route.ts` |
+| Validation | `zod` | One small, common library for checking API input |
+| Unit tests | Vitest | Fast, and TypeScript works without extra setup |
+| E2E tests | Playwright | A few focused UI and API tests |
+| CI | GitHub Actions | Runs lint, types, unit, build and E2E on every push |
+| Database (step 10) | PostgreSQL + `drizzle-orm` with the `pg` driver, `drizzle-kit` as a dev dependency, hosted on Neon | Same driver locally and in production; `drizzle-kit` generates and runs migrations |
+| Hosting | Vercel + Neon | Free tiers and a simple Next.js deploy |
+| i18n | Two plain dictionaries (`fi.ts`, `en.ts`) + a language cookie | No library needed for a small UI |
+
+## 5. API
+
+Invalid input returns `400` with the zod errors.
+
+| Method + path | Purpose |
+|---|---|
+| `GET /api/schedule?date=YYYY-MM-DD` | Cleaners and their visits for a day |
+| `GET /api/customers?new=true` | New customers who still need a first visit (a customer disappears from this list once their first visit is booked) |
+| `POST /api/bookings/check` | Body: customerId, cleanerId, date, startMinute, extraPercent. Returns duration, checks, feasible and suggestions. Saves nothing. |
+| `POST /api/bookings` | Re-runs all checks on the server. Returns `201` if the booking fits, or `409` with the failed checks if it does not. Also returns `409` if the customer already has a first visit booked |
+| `POST /api/demo/reset` | Restores the sample data |
+
+## 6. Build steps (one Claude Code session each)
+
+For every step: keep the diff small, read it, run the acceptance checks, then commit it yourself. Claude Code suggests a commit message but does not commit. If you cannot explain a file, ask Claude Code to explain it before moving on.
+
+**Step 0: Repo (you do this).** Create a GitHub repo and copy `PLAN.md` and `CLAUDE.md` into its root.
+
+**Step 1: Scaffold.** Run `create-next-app` (TypeScript, App Router, ESLint, `src/`). Add Vitest, the scripts `dev`, `build`, `start`, `lint`, `typecheck` and `test`, `.nvmrc` (20) and a short README.
+✅ `npm ci && npm run lint && npm run typecheck && npm test && npm run build` all pass.
+
+**Step 2: Engine types, time helpers and duration.**
+✅ Tests: 120 → 180 min at 50%; 90 → 135; 100 → 150; 0% returns the regular duration; rounding goes up to 15 min.
+
+**Step 3: Engine checks with explanations.**
+✅ Tests pass and fail for each check, and cover the worked example: 09:00 fails on lunch with `availableMinutes: 0`, and 08:30 passes all checks.
+
+**Step 4: Engine suggestions.**
+✅ Tests: the worked example suggests 08:30 first; other cleaners are ranked by total added travel and show their reasons; added travel is correct between two visits, with no previous visit, with no next visit and with no visits (0); the another-day search skips weekends.
+
+**Step 5: Sample data and in-memory store.** Add `src/data/sample.ts` and `src/data/store.ts`, as described in section 3.
+✅ A unit test loads the worked-example day from the store. A unit test with a fixed instant (`2026-12-01T23:30:00Z`, which is already 2.12. in Helsinki) gets `2026-12-02` as today.
+
+**Step 6: API routes.** Build the routes from section 5. Use zod validation and keep the handlers thin: they validate input, load data, call the engine and return JSON.
+✅ The worked example gives:
+- `POST /api/bookings/check` at 09:00 → lunch fails and 08:30 is suggested.
+- `POST /api/bookings` at 09:00 → **409**.
+- `POST /api/bookings` at 08:30 → **201**, and the customer is no longer in `GET /api/customers?new=true`.
+- `POST /api/bookings` again for the same customer, at any time → **409** (they already have a first visit).
+
+**Step 7: UI.** Build:
+- a day schedule with one column per cleaner
+- a booking form with customer, cleaner, date, time in 15-min steps and an extra % field
+- a result panel that lists each check with ✓/✗ and its sentence
+- suggestion buttons that fill in the form
+- the "fictional data" banner and a "reset demo data" button
+
+✅ The worked example works end to end by clicking.
+
+**Step 8: Finnish and English.** Add `fi.ts` and `en.ts`, with a toggle stored in a cookie. Format dates with `Intl.DateTimeFormat('fi-FI')` (1.12.2026). Show 24-hour times (klo 9.00 in Finnish, 09:00 in English). Keep the Finnish short and simple.
+✅ No hard-coded UI strings are left, and the toggle survives a reload.
+
+**Step 9: Playwright (few and focused) and GitHub Actions CI.**
+- UI: worked example → lunch conflict shown → click the 08:30 suggestion → the visit appears in the schedule.
+- UI: language toggle; reset restores the sample data.
+- API: `409` at 09:00 and `201` at 08:30, sent directly to the API (the server must not trust the UI). `400` for a bad date or minute, a negative %, or an unknown customer. A second first-visit booking for the same customer → `409`, and the customer is gone from the new-customer list.
+- CI workflow: `npm ci` → lint → typecheck → unit → build → Playwright, uploading the report if it fails.
+
+✅ Tests pass locally and CI is green. Break a test on purpose to check CI goes red, then revert it.
+
+**Step 10: PostgreSQL + Drizzle (new for you, so Claude Code explains each part).** Create a Neon project with a `dev` branch for local use. Install `drizzle-orm` and `pg`, plus `drizzle-kit` and `@types/pg` as dev dependencies. Neon gives two connection URLs:
+- `DATABASE_URL` is the **pooled** URL, used by the app for queries (`src/db/index.ts`).
+- `DATABASE_URL_UNPOOLED` is the **direct** URL, used by `drizzle.config.ts` for migrations and by `db:seed`.
+
+Migrations need a direct connection because the pooler does not support every session feature they use. In CI and with local Postgres, both variables point to the same database.
+
+Add `drizzle.config.ts`, `src/db/schema.ts` and `src/db/index.ts` (one shared `pg` pool). Add `db:generate`, which writes SQL migration files you commit, `db:migrate`, and `db:seed`, which loads the same sample data. Rewrite the inside of `store.ts` to use the database. `resetDemo()` deletes all rows, then re-seeds, inside one transaction. Update the CI workflow so it:
+1. starts a `postgres:16` service container
+2. runs `db:migrate`
+3. runs `db:seed` (fictional data)
+4. runs the Playwright tests against that database
+
+Add one Playwright API test: make a booking, call reset, then check the day's visits match the original sample data exactly. The same visit count means there are no duplicates and the new booking is gone.
+✅ Read the generated SQL and check it matches the schema. All tests, including the reset test, pass locally and in CI, and the API and UI files are unchanged.
+
+**Step 11: Deploy.** Run migrate and seed against the Neon main branch, using its direct URL as `DATABASE_URL_UNPOOLED`. Import the repo into Vercel and set `DATABASE_URL` to the main branch's pooled URL.
+✅ The demo link loads, the worked example works and reset works.
+
+**Step 12: Write-up and README.** For the write-up, see section 7. The README covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
+✅ A friend can clone the repo and run the app from the README alone.
+
+**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:20-alpine`) instead of the Neon dev branch.
+
+## 7. Write-up outline (`WRITEUP.md`, about one page)
+
+1. **Problem:** first visits take longer, and the cleaner's day also has travel and lunch to fit. Cite the two Kotova pages. Frame it as "how I would approach this", not as a gap in Kotova's tools.
+2. **What the demo does:** the workflow, the exception and the worked example.
+3. **Decisions:**
+   - a pure rule engine
+   - the server re-checks every booking
+   - times stored as minutes from midnight
+   - sample data first, the database added later behind the same store functions
+   - no login, because the demo uses fictional data only
+4. **Assumptions:** the table from section 2 and the fictional travel times.
+5. **Testing:** unit tests for each rule, a few E2E tests, the API status codes, and CI.
+6. **Not finished / next steps:**
+   - sick-leave cover that reuses the engine
+   - real travel times
+   - login and roles
+   - customer-preferred times
+   - visits that need several cleaners
+   - two supervisors booking the same slot at the same time
+
+## 8. Out of scope
+
+Sick cover, real customer data, a real maps or travel API, login and user roles, a mobile app, and email or SMS notifications.

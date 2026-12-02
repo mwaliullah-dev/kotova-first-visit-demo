@@ -1,0 +1,86 @@
+# CLAUDE.md
+
+## Project
+
+This is a take-home demo for a cleaning company. A supervisor books a new customer's first cleaning ("Ensikäynti"). The app checks whether the visit fits the cleaner's day, explains each check and suggests alternatives. The checks are:
+- duration (+50%)
+- travel
+- lunch
+- overlaps
+- working hours
+
+All data is fictional. The full design and the list of steps are in **PLAN.md**.
+
+**Keep the scope tight.** This is a convincing demo, not a production platform. Build the engine and UI first. Add infrastructure only in the PLAN.md step that asks for it.
+
+**Do not expand the scope.** The app has exactly one workflow (booking a first visit) and one exception (it does not fit). Do not add pages, features, settings screens or extra workflows that PLAN.md does not list, even small ones. If you think something is missing, suggest it in one line and wait.
+
+## Who you are working with
+
+The user is a junior full-stack developer who must be able to explain every line in an interview. They know React, Next.js, TypeScript, Next.js API routes, PostgreSQL, Playwright, GitHub Actions and AWS. They have used Drizzle in an existing project, but they have **not** set up Drizzle, a database connection, Vercel or Neon from scratch. They are used to AI chat tools rather than coding agents, so large changes are hard for them to review.
+
+## How to work
+
+1. **Do one PLAN.md step per session.** At the start, say which step you are on and list in 3–6 bullets what you will change. Wait for the user's "ok" before writing code.
+2. **Keep diffs small.** Aim for under about 200 changed lines per step. If a step is bigger, split it and stop after the first part.
+3. **Explain what you did.** After making changes, list each file you touched, what it does and why. Explain anything new to the user (Drizzle config, migrations, the `pg` pool, Neon, Vercel, CI services) step by step, in plain language, including why each step is needed.
+4. **Run the step's acceptance checks** from PLAN.md and show the results. Never say something works without running it.
+5. **Do not add dependencies** beyond those in PLAN.md section 4 without asking first and saying why.
+6. **Ask before anything destructive.** This includes dropping tables, deleting files, rewriting git history, and changing CI or deploy settings outside the current step.
+7. **Do not commit.** At the end of each step, suggest a short commit message, and the user commits. Never commit `.env` files.
+
+## Code style
+
+- Prefer simple, conventional code over clever code. Use small files, clear names and early returns.
+- Start each file with a short comment saying what it is for. Comment the *why* of every rule and every non-obvious line.
+- Use TypeScript `strict` and no `any`. Shared types live in `src/lib/scheduling/types.ts`.
+- The scheduling engine in `src/lib/scheduling/` is **pure**. It has no database, no `fetch`, no `Date.now()` and no Next.js imports. Pass everything in as arguments.
+- API routes only reach data through `src/data/store.ts`. Until step 10 the store uses in-memory sample data, and step 10 changes only the store's internals.
+- Keep API route handlers thin: validate with zod, load data from the store, call the engine and return JSON.
+- The server always re-runs every check before it saves a booking. Never trust the client.
+- Store a time as a `date` (YYYY-MM-DD) plus `startMinute` (minutes from midnight, local Helsinki time). Do not use time zones or `Date` maths for times of day.
+- When sample data needs "today", calculate it in the `Europe/Helsinki` time zone (`Intl.DateTimeFormat` with `timeZone`), never the server's local time zone. Vercel and CI run in UTC.
+- All UI text goes through `src/i18n/fi.ts` and `src/i18n/en.ts`. Finnish is the default; keep it short and simple. Engine results carry `messageKey` + `params`, never finished sentences.
+
+## Domain rules (the defaults live in settings)
+
+- First visit duration = regular duration × (1 + 50%), rounded up to 15 min. The % can be edited per booking.
+- Working hours are Mon–Fri 08:00–18:00.
+- The gap between consecutive visits must be at least the travel time between their areas (fallback 15 min).
+- With 2 or more visits in a day, at least one gap must leave 30 min or more for lunch after travel.
+- Alternative cleaners are ranked by total added travel (to the new visit plus on to their next visit), then by fewest visits that day. Only travel between actual visits counts: with no previous visit, count only travel to the next visit; with no next visit, count only travel from the previous visit; with no visits that day, count 0.
+- **Worked example (keep it passing in the unit, API and E2E tests):** the cleaner already has a visit at 12:15, and a first visit of 3 h is requested.
+  - 09:00 fails on lunch (0 min left), and `POST /api/bookings` returns **409**.
+  - 08:30 fits, and `POST /api/bookings` returns **201**.
+- **A customer gets only one first visit.** After a successful booking, the customer disappears from the new-customer list. The server rejects another first-visit booking for that customer with **409**. This is covered by an API test.
+
+## Tests
+
+- Unit tests: Vitest, next to the engine files. Cover each rule passing and failing.
+- E2E tests: Playwright, **a few focused tests only**, as listed in PLAN.md step 9. Do not add more without asking.
+
+## Do not
+
+- Build sick-leave cover. It appears in the write-up as a next step only.
+- Add login or authentication.
+- Use real people, addresses or customer data.
+- Write anything that claims Kotova's real system has this problem.
+
+## Commands
+
+```bash
+npm run dev                 # local app on http://localhost:3000
+npm run lint && npm run typecheck
+npm test                    # Vitest unit tests
+npx playwright test         # E2E + API tests
+# from step 10:
+npm run db:generate         # create a SQL migration from schema changes
+npm run db:migrate          # apply migrations (uses DATABASE_URL_UNPOOLED)
+npm run db:seed             # load the fictional sample data (uses DATABASE_URL_UNPOOLED)
+```
+
+From step 10, two variables go in `.env.local`, and `.env.example` lists both without values:
+- `DATABASE_URL`: Neon's **pooled** URL, used by the app for queries.
+- `DATABASE_URL_UNPOOLED`: Neon's **direct** URL, used only by `drizzle-kit` migrations and the seed script.
+
+`drizzle-kit` is a dev dependency.
