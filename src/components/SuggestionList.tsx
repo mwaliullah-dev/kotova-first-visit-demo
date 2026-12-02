@@ -27,7 +27,7 @@ export function SuggestionList({ suggestions, durationMinutes, cleaners, disable
     <section aria-labelledby="suggestions-heading" className={styles.suggestions}>
       <h3 id="suggestions-heading">{fi.suggestions.heading}</h3>
       {total === 0 ? (
-        <p className={styles.muted}>{fi.suggestions.none}</p>
+        <p className={styles.note}>{fi.suggestions.none}</p>
       ) : (
         <>
           <p className={styles.muted}>{fi.suggestions.intro}</p>
@@ -35,7 +35,7 @@ export function SuggestionList({ suggestions, durationMinutes, cleaners, disable
             <div key={group} className={styles.suggestionGroup}>
               <h4>{fi.suggestions.groups[group]}</h4>
               {suggestions[group].length === 0 ? (
-                <p className={styles.muted}>{fi.suggestions.emptyGroup}</p>
+                <p className={styles.note}>{fi.suggestions.emptyGroup}</p>
               ) : (
                 <ul className={styles.suggestionItems}>
                   {suggestions[group].map((s) => (
@@ -47,14 +47,18 @@ export function SuggestionList({ suggestions, durationMinutes, cleaners, disable
                         disabled={disabled}
                         onClick={() => onPick(s)}
                       >
-                        <strong>
-                          {fi.suggestions.option(
-                            cleanerName(s.cleanerId),
-                            formatDate(s.date),
-                            formatTimeRange(s.startMinute, durationMinutes),
-                          )}
-                        </strong>
-                        <span>{suggestionMessage(s.messageKey, s.params)}</span>
+                        <span className={styles.suggestionTime}>
+                          {fi.suggestions.time(formatTimeRange(s.startMinute, durationMinutes))}
+                        </span>
+                        <span className={styles.suggestionMeta}>
+                          {fi.suggestions.meta(cleanerName(s.cleanerId), formatDate(s.date))}
+                        </span>
+                        <span className={styles.suggestionReason}>
+                          {suggestionMessage(s.messageKey, s.params)}
+                        </span>
+                        <span className={styles.suggestionAction}>
+                          {fi.suggestions.choose} <span aria-hidden="true">→</span>
+                        </span>
                       </button>
                     </li>
                   ))}

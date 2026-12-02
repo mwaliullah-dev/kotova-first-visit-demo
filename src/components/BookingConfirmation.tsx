@@ -24,10 +24,19 @@ export function BookingConfirmation({ confirmation, onNewBooking }: Props) {
   useEffect(() => heading.current?.focus(), []);
 
   return (
-    <section aria-labelledby="confirmation-heading" className={styles.card}>
-      <h2 id="confirmation-heading" tabIndex={-1} ref={heading} className={styles.success}>
-        {fi.confirmation.heading}
-      </h2>
+    <section
+      aria-labelledby="confirmation-heading"
+      className={`${styles.card} ${styles.confirmation}`}
+    >
+      <div className={styles.confirmationHead}>
+        {/* Decorative: the heading itself says the booking succeeded. */}
+        <span aria-hidden="true" className={styles.icon}>
+          ✓
+        </span>
+        <h2 id="confirmation-heading" tabIndex={-1} ref={heading} className={styles.success}>
+          {fi.confirmation.heading}
+        </h2>
+      </div>
       <dl className={styles.details}>
         <dt>{fi.confirmation.customer}</dt>
         <dd>{customerName}</dd>
@@ -41,7 +50,7 @@ export function BookingConfirmation({ confirmation, onNewBooking }: Props) {
         <dd>{formatDuration(durationMinutes)}</dd>
       </dl>
       <div className={styles.actions}>
-        <button type="button" onClick={onNewBooking}>
+        <button type="button" className={styles.primary} onClick={onNewBooking}>
           {fi.confirmation.newBooking}
         </button>
       </div>

@@ -1,5 +1,5 @@
-// Shows the result of a check (duration and each check with ✓/✗ and its sentence),
-// a failed booking, and the suggestions when the time does not fit.
+// Shows the result of a check (status, duration, and each check with an icon, a status
+// word and its sentence), a failed booking, and the suggestions when the time does not fit.
 // Only displays what the server returned.
 import { checkMessage, fi, formatDuration, formatPercent } from "@/i18n/fi";
 import type { CheckResponse, CheckResult, Cleaner, Suggestion } from "@/lib/scheduling/types";
@@ -33,10 +33,10 @@ export function ResultPanel(props: Props) {
       <h2 id="result-heading">{fi.result.heading}</h2>
 
       {book.status === "error" && (
-        <div className={styles.error}>
-          <p>{book.message}</p>
+        <>
+          <Status ok={false} text={book.message} />
           {book.failedChecks.length > 0 && <CheckList checks={book.failedChecks} />}
-        </div>
+        </>
       )}
 
       {check.status === "none" && (
@@ -46,15 +46,16 @@ export function ResultPanel(props: Props) {
       {check.status === "error" && <p className={styles.error}>{check.message}</p>}
       {check.status === "done" && (
         <>
-          <p>
+          <Status
+            ok={check.result.feasible}
+            text={check.result.feasible ? fi.result.fits : fi.result.doesNotFit}
+          />
+          <p className={styles.muted}>
             {fi.result.duration(
               formatDuration(check.result.durationMinutes),
               formatDuration(check.regularMinutes),
               formatPercent(check.extraPercent),
             )}
-          </p>
-          <p className={check.result.feasible ? styles.success : styles.error}>
-            {check.result.feasible ? fi.result.fits : fi.result.doesNotFit}
           </p>
           <CheckList checks={check.result.checks} />
           {/* The server only sends suggestions when the requested time does not fit. */}
@@ -73,19 +74,36 @@ export function ResultPanel(props: Props) {
   );
 }
 
+// The overall result: icon + text in a tinted box (emerald fits, red does not).
+function Status({ ok, text }: { ok: boolean; text: string }) {
+  return (
+    <p className={ok ? styles.statusOk : styles.statusFail}>
+      <span aria-hidden="true" className={styles.icon}>
+        {ok ? "✓" : "✗"}
+      </span>
+      {text}
+    </p>
+  );
+}
+
 function CheckList({ checks }: { checks: CheckResult[] }) {
   return (
     <ul className={styles.checks}>
       {checks.map((c) => (
         <li key={c.id} className={c.passed ? styles.pass : styles.fail}>
-          {/* The symbol is decorative; the hidden text says pass/fail for screen readers. */}
+          {/* The symbol is decorative; the visible status word says pass/fail in text. */}
           <span aria-hidden="true" className={styles.icon}>
             {c.passed ? "✓" : "✗"}
           </span>
-          <span className={styles.srOnly}>{c.passed ? fi.result.passed : fi.result.failed}:</span>
-          <span>
-            <strong>{fi.result.checkLabels[c.id]}</strong> {checkMessage(c.messageKey, c.params)}
-          </span>
+          <div className={styles.checkBody}>
+            <div className={styles.checkHead}>
+              <strong>{fi.result.checkLabels[c.id]}</strong>
+              <span className={styles.statusWord}>
+                {c.passed ? fi.result.passed : fi.result.failed}
+              </span>
+            </div>
+            <span>{checkMessage(c.messageKey, c.params)}</span>
+          </div>
         </li>
       ))}
     </ul>

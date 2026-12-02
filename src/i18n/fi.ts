@@ -134,8 +134,10 @@ export const fi = {
       otherCleaners: "Toinen siivooja, sama aika",
       otherDays: "Toinen päivä",
     } satisfies Record<keyof CheckResponse["suggestions"], string>,
-    // e.g. "Aino, Torstai 3.12.2026, klo 8.30–11.30"
-    option: (cleaner: string, date: string, time: string) => `${cleaner}, ${date}, klo ${time}`,
+    // A suggestion card: e.g. "klo 8.30–11.30", then "Aino · Torstai 3.12.2026".
+    time: (range: string) => `klo ${range}`,
+    meta: (cleaner: string, date: string) => `${cleaner} · ${date}`,
+    choose: "Valitse aika",
     emptyGroup: "Ei vaihtoehtoja.",
     none: "Sopivia vaihtoehtoja ei löytynyt. Kokeile toista päivää tai lisäystä.",
     unknownCleaner: "Tuntematon siivooja",
