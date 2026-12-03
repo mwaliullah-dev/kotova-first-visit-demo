@@ -45,7 +45,7 @@ export function BookingConfirmation({ confirmation, onNewBooking }: Props) {
         <dt>{fi.confirmation.date}</dt>
         <dd>{formatDate(date)}</dd>
         <dt>{fi.confirmation.time}</dt>
-        <dd>{formatTimeRange(startMinute, durationMinutes)}</dd>
+        <dd>{fi.confirmation.timeValue(formatTimeRange(startMinute, durationMinutes))}</dd>
         <dt>{fi.confirmation.duration}</dt>
         <dd>{formatDuration(durationMinutes)}</dd>
       </dl>

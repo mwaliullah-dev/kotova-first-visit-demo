@@ -1,14 +1,14 @@
 // Root layout: the HTML shell shared by every page.
 import type { Metadata } from "next";
+import { fi } from "@/i18n/fi";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Ensikäynti – demo",
-  description: "Demo: booking a new customer's first cleaning visit (fictional data).",
+  title: fi.app.pageTitle,
+  description: fi.app.pageDescription,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  // Finnish is the default UI language (the toggle comes in step 8).
   return (
     <html lang="fi">
       <body>{children}</body>

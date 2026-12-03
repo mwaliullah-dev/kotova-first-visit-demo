@@ -49,6 +49,9 @@ export function formatDate(date: string): string {
 
 export const fi = {
   app: {
+    // Browser tab title and page description (Next.js metadata in layout.tsx).
+    pageTitle: "Ensikäynti – demo",
+    pageDescription: "Demo: uuden asiakkaan ensikäynnin varaus. Kaikki tiedot ovat keksittyjä.",
     brand: "Ensikäynti",
     brandSubtitle: "Varaustyökalu", // shown in capitals by CSS
     title: "Sujuvampi ensikäynnin varaus",
@@ -82,7 +85,7 @@ export const fi = {
     date: "Päivä",
     time: "Aloitusaika",
     extraPercent: "Ensikäynnin lisäaika (%)",
-    extraPercentInvalid: "Anna lisäys lukuna, joka on 0 tai suurempi.",
+    extraPercentInvalid: "Anna lisäaika lukuna, joka on 0 tai suurempi.",
     loadingCustomers: "Ladataan asiakkaita…",
     customersFailed: "Asiakkaiden lataus epäonnistui.",
     noCustomers: "Kaikilla uusilla asiakkailla on jo ensikäynti.",
@@ -98,7 +101,7 @@ export const fi = {
     idle: "Valitse tiedot ja paina Tarkista.",
     checking: "Tarkistetaan…",
     duration: (total: string, regular: string, percent: string) =>
-      `Ensikäynnin kesto ${total} (tavallisesti ${regular}, lisäys ${percent}).`,
+      `Ensikäynnin kesto ${total} (tavallisesti ${regular}, lisäaika ${percent}).`,
     fits: "Aika sopii. Voit varata sen.",
     doesNotFit: "Aika ei sovi.",
     passed: "Kunnossa",
@@ -119,6 +122,8 @@ export const fi = {
     cleaner: "Siivooja",
     date: "Päivä",
     time: "Aika",
+    // A time shown as a value gets "klo"; compact labels (timeline, time dropdown) do not.
+    timeValue: (range: string) => `klo ${range}`,
     duration: "Kesto",
     newBooking: "Tee uusi varaus",
   },
@@ -141,7 +146,7 @@ export const fi = {
     meta: (cleaner: string, date: string) => `${cleaner} · ${date}`,
     choose: "Valitse aika",
     emptyGroup: "Ei vaihtoehtoja.",
-    none: "Sopivia vaihtoehtoja ei löytynyt. Kokeile toista päivää tai lisäystä.",
+    none: "Sopivia vaihtoehtoja ei löytynyt. Kokeile toista päivää tai pienempää lisäaikaa.",
     unknownCleaner: "Tuntematon siivooja",
   },
 };
@@ -176,7 +181,7 @@ const checkMessages: Record<string, (p: MessageParams) => string> = {
     `Käynti päättyy klo ${formatTime(Number(p.endMinute))}, mutta työaika päättyy klo ${formatTime(Number(p.workEndMinute))}.`,
   "overlap.ok": () => "Ei päällekkäisiä käyntejä.",
   "overlap.conflict": (p) =>
-    `Menee päällekkäin käynnin ${formatTimeRange(Number(p.otherStartMinute), Number(p.otherEndMinute) - Number(p.otherStartMinute))} kanssa.`,
+    `Menee päällekkäin käynnin klo ${formatTimeRange(Number(p.otherStartMinute), Number(p.otherEndMinute) - Number(p.otherStartMinute))} kanssa.`,
   "travel.ok": () => "Matka-aika riittää.",
   // A negative gap means the visits overlap: say there is no time, not "-105 min".
   "travel.tooShort": (p) =>

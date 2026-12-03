@@ -25,6 +25,9 @@ The user is a junior full-stack developer who must be able to explain every line
 2. **Keep diffs small.** Aim for under about 200 changed lines per step. If a step is bigger, split it and stop after the first part.
 3. **Explain what you did.** After making changes, list each file you touched, what it does and why. Explain anything new to the user (Drizzle config, migrations, the `pg` pool, Neon, Vercel, CI services) step by step, in plain language, including why each step is needed.
 4. **Run the step's acceptance checks** from PLAN.md and show the results. Never say something works without running it.
+   - Never pipe verification command output through `tail`, `head` or other output-truncating commands.
+   - Show the complete command output.
+   - Chain verification commands with `&&` so execution stops immediately if one fails.
 5. **Do not add dependencies** beyond those in PLAN.md section 4 without asking first and saying why.
 6. **Ask before anything destructive.** This includes dropping tables, deleting files, rewriting git history, and changing CI or deploy settings outside the current step.
 7. **Do not commit.** At the end of each step, suggest a short commit message, and the user commits. Never commit `.env` files.
