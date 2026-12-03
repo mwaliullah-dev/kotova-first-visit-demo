@@ -195,7 +195,7 @@ All UI text goes through `src/i18n/fi.ts` (added in 7a). Check and suggestion se
 
 ✅ Tests pass locally and CI is green. Break a test on purpose to check CI goes red, then revert it.
 
-**Step 10: PostgreSQL + Drizzle (new for you, so Claude Code explains each part).** Create a separate Neon project `kotova-dev` (database `kotova_dev`) for local use; the production project `kotova-prod` (database `kotova_prod`) is created only in step 11. Automated tests use Postgres 16 in Docker locally and a `postgres:16` service in CI (database `kotova_test`, localhost only). Install `drizzle-orm` and `pg`, plus `drizzle-kit`, `@types/pg` and `tsx` (runs the TypeScript seed script) as dev dependencies. Neon gives two connection URLs:
+**Step 10: PostgreSQL + Drizzle (new for you, so Claude Code explains each part).** Create a separate Neon project `kotova-minidemo-dev` (branch `development`, database `kotova_dev`) for local use; the production project `kotova-minidemo-prod` (database `kotova_prod`) is created only in step 11. Automated tests use Postgres 16 in Docker locally and a `postgres:16` service in CI (database `kotova_test`, localhost only). Install `drizzle-orm` and `pg`, plus `drizzle-kit`, `@types/pg` and `tsx` (runs the TypeScript seed script) as dev dependencies. Neon gives two connection URLs:
 - `DATABASE_URL` is the **pooled** URL, used by the app for queries (`src/db/index.ts`).
 - `DATABASE_URL_UNPOOLED` is the **direct** URL, used by `drizzle.config.ts` for migrations and by `db:seed`.
 
@@ -217,17 +217,18 @@ Add one Playwright API test: make a booking, call reset, then check the day's vi
 - Concurrency: the advisory lock (`pg_advisory_xact_lock`), the feasibility check, the visit insert and the customer update run in one transaction; reset takes the same lock. A partial unique index allows one first visit per customer. Concurrency is tested in database integration tests (`npm run test:db`), not Playwright.
 - Builds and `npm test` need no database. Playwright keeps `reuseExistingServer: false`, its own port and an explicit local `baseURL`.
 
-**Substeps:** 10a config, safety guard and dependencies · 10b schema, migration and pool · 10c seed and reset · 10d store on PostgreSQL with the transaction lock (minimal route changes allowed if needed for one transaction, with unchanged API contracts) · 10e Playwright isolation, reset test and CI · 10f final regression. The Step 9a `resetDemo()` date logic is kept; the UI midnight issue stays in step 11.
+**Substeps:** 10a config, safety guard and dependencies · 10b schema, migration and pool · 10c seed and reset · 10d store on PostgreSQL with the transaction lock (minimal route changes allowed if needed for one transaction, with unchanged API contracts) · 10e Playwright isolation, reset test and CI · 10f Neon development database (`kotova-minidemo-dev`, branch `development`, database `kotova_dev`) and final regression. The Step 9a `resetDemo()` date logic is kept; the UI midnight issue stays in step 11.
 ✅ Read the generated SQL and check it matches the schema. All tests, including the reset test, pass locally and in CI, and the API contracts and UI are unchanged.
+**Status: Step 10 complete (10a–10f).** Migrations and seeding run twice on Neon `kotova_dev` without duplicates; a smoke check against it passed (sample data, checks, 409/201, duplicate first visit, reset). 146 unit, 16 database and 11 Playwright tests pass on the local `kotova_test`, CI is green, and the test runners refuse any target other than `test`.
 
-**Step 11: Deploy.** Create the separate Neon project `kotova-prod` with the database `kotova_prod`. Run migrate and seed against it once, from the shell, with `DATABASE_TARGET=production` and its direct URL as `DATABASE_URL_UNPOOLED` (seeding needs `--allow-production`; no production URL is saved in a local file). Import the repo into Vercel and set `DATABASE_TARGET=production` and `DATABASE_URL` to the `kotova-prod` pooled URL.
+**Step 11: Deploy.** Create the separate Neon project `kotova-minidemo-prod` (branch `production`) with the database `kotova_prod`. Run migrate and seed against it once, from the shell, with `DATABASE_TARGET=production` and its direct URL as `DATABASE_URL_UNPOOLED` (seeding needs `--allow-production`; no production URL is saved in a local file). Import the repo into Vercel and set `DATABASE_TARGET=production` and `DATABASE_URL` to the `kotova-minidemo-prod` pooled URL.
 Keep the deployed sample data from going stale without losing bookings: as days pass, the demo must keep showing sample visits for this week and next week, including the worked-example day, and refreshing the sample data must not delete visits that users booked. Only "reset demo data" removes user bookings. Agree the approach before implementing it.
 ✅ The demo link loads, the worked example works and reset works. On a later day the sample dates are current and earlier user bookings are still there.
 
 **Step 12: README.** Write `README.md` as described in section 7. It covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
 ✅ A friend can clone the repo and run the app from the README alone.
 
-**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon `kotova-dev` project.
+**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon `kotova-minidemo-dev` project.
 
 ## 7. README outline (`README.md`, written in step 12)
 

@@ -82,10 +82,10 @@ npm run test:e2e            # E2E + API tests (local kotova_test only; run `npm 
 npm run db:generate                          # create a SQL migration from schema changes (never connects)
 DATABASE_TARGET=test npm run db:migrate      # apply migrations (uses DATABASE_URL_UNPOOLED)
 DATABASE_TARGET=test npm run db:seed         # replace all data with the fictional sample data
-# db:migrate and db:seed always need DATABASE_TARGET; use development for kotova-dev.
+# db:migrate and db:seed always need DATABASE_TARGET; use development for kotova-minidemo-dev.
 ```
 
-From step 10, three variables go in `.env.local` (development, Neon project `kotova-dev`), and `.env.example` lists them without values:
+From step 10, three variables go in `.env.local` (development, Neon project `kotova-minidemo-dev`, branch `development`), and `.env.example` lists them without values:
 - `DATABASE_TARGET`: `development`, `test` or `production`. Always explicit; never infer it from `NODE_ENV`.
 - `DATABASE_URL`: Neon's **pooled** URL, used by the app for queries.
 - `DATABASE_URL_UNPOOLED`: Neon's **direct** URL, used only by `drizzle-kit` migrations and the seed script.
