@@ -155,6 +155,17 @@ describe("store", () => {
     expect(await getDay(TODAY)).toEqual(before);
     expect((await getNewCustomers()).map((c) => c.id)).toContain("n1");
   });
+
+  it("resetDemo returns the worked-example date of the data it built", async () => {
+    expect(await resetDemo()).toBe(TODAY); // a Wednesday is its own worked-example day
+
+    // On a Saturday the worked example moves to Monday, and the data agrees.
+    vi.setSystemTime(new Date("2026-12-05T08:00:00Z"));
+    const date = await resetDemo();
+    expect(date).toBe("2026-12-07");
+    const aino = (await getDay(date)).visits.filter((v) => v.cleanerId === WORKED_EXAMPLE.cleanerId);
+    expect(aino.map((v) => v.startMinute)).toEqual([735]); // only the 12:15 visit
+  });
 });
 
 describe("withBookingLock", () => {

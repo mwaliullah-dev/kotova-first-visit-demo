@@ -3,7 +3,7 @@
 // functions with PostgreSQL, so every function is already async and callers
 // (API routes) will not need to change.
 import type { Cleaner, Customer, ScheduleData, Visit } from "../lib/scheduling/types";
-import { buildSampleData, todayInHelsinki } from "./sample";
+import { buildSampleData, todayInHelsinki, workedExampleDate } from "./sample";
 
 // Fresh sample data for today's Helsinki date.
 function freshData(): ScheduleData {
@@ -89,6 +89,11 @@ export function withBookingLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 // Restores the sample data, dropping every booking made in the demo.
-export async function resetDemo(): Promise<void> {
-  data = freshData();
+// Returns the worked-example date of the new data, so callers (the API tests) use the
+// server's day instead of working out "today" again, which could differ after midnight.
+export async function resetDemo(): Promise<string> {
+  // One "today" for both the data and the returned date, so they always match.
+  const today = todayInHelsinki(new Date());
+  data = buildSampleData(today);
+  return workedExampleDate(today);
 }
