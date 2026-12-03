@@ -15,6 +15,7 @@ import type {
 } from "@/lib/scheduling/types";
 import { BookingConfirmation, type Confirmation } from "./BookingConfirmation";
 import { type BookView, type CheckView, ResultPanel } from "./ResultPanel";
+import { SuggestionList } from "./SuggestionList";
 import type { TimelinePreview } from "./timeline";
 import styles from "./ui.module.css";
 
@@ -416,13 +417,20 @@ export function BookingPanel(props: Props) {
         </form>
       </section>
 
-      <ResultPanel
-        check={checkView}
-        book={book}
-        cleaners={cleaners}
-        suggestionsDisabled={locked}
-        onPickSuggestion={pickSuggestion}
-      />
+      <ResultPanel check={checkView} book={book} />
+
+      {/* The server only sends suggestions when the requested time does not fit. They
+          are their own card, so on wide screens they can sit next to the day schedule
+          (see .page in ui.module.css) instead of making the result card very tall. */}
+      {checkView.status === "done" && !checkView.result.feasible && (
+        <SuggestionList
+          suggestions={checkView.result.suggestions}
+          durationMinutes={checkView.result.durationMinutes}
+          cleaners={cleaners}
+          disabled={locked}
+          onPick={pickSuggestion}
+        />
+      )}
     </div>
   );
 }

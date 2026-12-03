@@ -167,7 +167,10 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
           onPreviewChange={setPreview}
         />
 
-        <section aria-labelledby="schedule-heading" className={styles.section}>
+        <section
+          aria-labelledby="schedule-heading"
+          className={`${styles.section} ${styles.scheduleSection}`}
+        >
           <h2 id="schedule-heading">{fi.schedule.heading}</h2>
 
           {schedule.status === "loading" && (
@@ -186,6 +189,11 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
           {schedule.status === "ready" && <DaySchedule schedule={schedule.data} preview={preview} />}
         </section>
       </main>
+
+      <footer className={styles.footer}>
+        <p>{fi.footer.copyright}</p>
+        <p>{fi.footer.note}</p>
+      </footer>
     </div>
   );
 }

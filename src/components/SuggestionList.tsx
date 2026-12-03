@@ -24,7 +24,7 @@ export function SuggestionList({ suggestions, durationMinutes, cleaners, disable
   const total = GROUP_ORDER.reduce((sum, group) => sum + suggestions[group].length, 0);
 
   return (
-    <section aria-labelledby="suggestions-heading" className={styles.suggestions}>
+    <section aria-labelledby="suggestions-heading" className={`${styles.card} ${styles.suggestions}`}>
       <h3 id="suggestions-heading">{fi.suggestions.heading}</h3>
       {total === 0 ? (
         <p className={styles.note}>{fi.suggestions.none}</p>

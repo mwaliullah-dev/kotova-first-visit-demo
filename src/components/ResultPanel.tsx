@@ -1,9 +1,8 @@
 // Shows the result of a check (status, duration, and each check with an icon, a status
-// word and its sentence), a failed booking, and the suggestions when the time does not fit.
-// Only displays what the server returned.
+// word and its sentence) and a failed booking. The suggestions are a separate card
+// (SuggestionList, placed by BookingPanel). Only displays what the server returned.
 import { checkMessage, fi, formatDuration, formatPercent } from "@/i18n/fi";
-import type { CheckResponse, CheckResult, Cleaner, Suggestion } from "@/lib/scheduling/types";
-import { SuggestionList } from "./SuggestionList";
+import type { CheckResponse, CheckResult } from "@/lib/scheduling/types";
 import styles from "./ui.module.css";
 
 export type CheckView =
@@ -20,13 +19,9 @@ export type BookView =
 type Props = {
   check: CheckView;
   book: BookView;
-  cleaners: Cleaner[]; // for the names in the suggestions
-  suggestionsDisabled: boolean;
-  onPickSuggestion: (suggestion: Suggestion) => void;
 };
 
-export function ResultPanel(props: Props) {
-  const { check, book, cleaners, suggestionsDisabled, onPickSuggestion } = props;
+export function ResultPanel({ check, book }: Props) {
   return (
     // aria-live: screen readers announce new results without the user moving focus.
     <section aria-labelledby="result-heading" aria-live="polite" className={styles.card}>
@@ -58,16 +53,6 @@ export function ResultPanel(props: Props) {
             )}
           </p>
           <CheckList checks={check.result.checks} />
-          {/* The server only sends suggestions when the requested time does not fit. */}
-          {!check.result.feasible && (
-            <SuggestionList
-              suggestions={check.result.suggestions}
-              durationMinutes={check.result.durationMinutes}
-              cleaners={cleaners}
-              disabled={suggestionsDisabled}
-              onPick={onPickSuggestion}
-            />
-          )}
         </>
       )}
     </section>

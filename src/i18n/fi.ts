@@ -57,6 +57,11 @@ export const fi = {
     title: "Sujuvampi ensikäynnin varaus",
     description: "Tarkista käynnin sopivuus ja löydä paras aika asiakkaalle.",
   },
+  // Two centred lines below the app.
+  footer: {
+    copyright: "© 2026 Waliullah Raeesy",
+    note: "Kotovan rekrytointitehtävää varten toteutettu demo.",
+  },
   banner: {
     text: "DEMO · Kaikki tiedot ovat keksittyjä",
     reset: "Palauta demotiedot",

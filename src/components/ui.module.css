@@ -96,6 +96,18 @@
   gap: 16px;
 }
 
+/* Small centred footer below the page: secondary text colour (readable, not loud) and
+   a thin top border, like the other dividers. Side padding keeps it off the screen
+   edges on phones, and the text wraps if the line is too long. */
+.footer {
+  margin-top: 16px;
+  padding: 16px;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
 /* The reset button and its error message, in the header's top row. */
 .banner {
   display: flex;
@@ -165,6 +177,48 @@
 @media (min-width: 700px) {
   .bookingLayout {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Wide screens: the page becomes one 6-column grid. Row 1: form and result (3 columns
+   each). Row 2: the schedule (4 columns, about two thirds) and the suggestions on its
+   right (2 columns); without suggestions the schedule takes the whole row.
+   `display: contents` lets the cards inside .bookingLayout take part in this grid
+   directly, without moving any components. At 1000px the schedule still has about
+   640px, more than the 3 cleaner columns need (48px axis + 3 x 120px + gaps).
+   minmax(0, 1fr) and min-width: 0 let a wide child (the timeline) shrink and scroll
+   inside its own box instead of stretching the page sideways. */
+@media (min-width: 1000px) {
+  .page {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  /* The schedule and the booking confirmation: the whole row by default. */
+  .page > * {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .bookingLayout {
+    display: contents;
+  }
+
+  /* Form and result: half the row each. */
+  .bookingLayout > * {
+    grid-column: span 3;
+    min-width: 0;
+  }
+
+  .bookingLayout > .suggestions {
+    grid-row: 2;
+    grid-column: 5 / -1;
+  }
+
+  .page:has(.suggestions) > .scheduleSection {
+    grid-row: 2;
+    grid-column: 1 / 5;
   }
 }
 
@@ -308,9 +362,10 @@
   gap: 8px;
 }
 
+/* Its own card. From 700px it spans both columns of .bookingLayout, below the form and
+   the result; from 1000px it moves next to the schedule (the wide-screen rules after .bookingLayout). */
 .suggestions {
-  padding-top: 12px;
-  border-top: 1px solid var(--color-border);
+  grid-column: 1 / -1;
 }
 
 .suggestions h3 {
