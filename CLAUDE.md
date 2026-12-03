@@ -83,8 +83,11 @@ npm run db:migrate          # apply migrations (uses DATABASE_URL_UNPOOLED)
 npm run db:seed             # load the fictional sample data (uses DATABASE_URL_UNPOOLED)
 ```
 
-From step 10, two variables go in `.env.local`, and `.env.example` lists both without values:
+From step 10, three variables go in `.env.local` (development, Neon project `kotova-dev`), and `.env.example` lists them without values:
+- `DATABASE_TARGET`: `development`, `test` or `production`. Always explicit; never infer it from `NODE_ENV`.
 - `DATABASE_URL`: Neon's **pooled** URL, used by the app for queries.
 - `DATABASE_URL_UNPOOLED`: Neon's **direct** URL, used only by `drizzle-kit` migrations and the seed script.
 
-`drizzle-kit` is a dev dependency.
+Automated tests use `.env.test.local` (local Docker Postgres 16, database `kotova_test`) and set `DATABASE_TARGET=test` themselves. Production URLs live only in Vercel, never in a local file or GitHub Actions.
+
+**Database safety:** every connection, migration, seed, reset and test run goes through `src/db/safety.ts` first. Never weaken or bypass it, and never print a database URL. `drizzle-kit` and `tsx` are dev dependencies.
