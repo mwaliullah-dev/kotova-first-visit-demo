@@ -90,3 +90,140 @@ test("reset restores the sample data", async ({ page }) => {
   const lumi = select(page, "Asiakas").locator("option", { hasText: "Uusi Asiakas Lumi" });
   await expect(lumi).toHaveCount(1);
 });
+
+// Concurrency (PLAN.md step 9): while a booking or reset request is in flight, the UI must
+// lock the right controls, and after a failed request it must work again. Requests are held
+// or failed with page.route, so the tests control the timing instead of sleeping.
+test.describe("concurrency", () => {
+  // Gates still closed when a test ends (for example an assertion failed while a request
+  // was held). afterEach opens them and removes the routes, so nothing is left hanging.
+  let openGates: (() => void)[] = [];
+  test.afterEach(async ({ page }) => {
+    openGates.forEach((open) => open());
+    openGates = [];
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
+  // Holds the page's requests to `url` until release() is called, and counts them.
+  async function holdRequests(page: Page, url: string) {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    openGates.push(open);
+    const held = { count: 0, release: () => open() };
+    await page.route(url, async (route) => {
+      held.count += 1;
+      await gate;
+      await route.continue();
+    });
+    return held;
+  }
+
+  // Every form field, as the user sees them.
+  const formFields = (page: Page) => [
+    select(page, "Asiakas"),
+    select(page, "Siivooja"),
+    page.getByRole("textbox", { name: "Päivä", exact: true }),
+    select(page, "Aloitusaika"),
+    page.getByRole("spinbutton", { name: "Ensikäynnin lisäaika (%)" }),
+  ];
+  const checkButton = (page: Page) => page.getByRole("button", { name: "Tarkista", exact: true });
+  const bookButton = (page: Page) => page.getByRole("button", { name: "Varaa", exact: true });
+  const resetButton = (page: Page) => page.getByRole("button", { name: "Palauta demotiedot" });
+
+  // Lumi with Aino at 8.30 fits, so "Varaa" becomes enabled.
+  async function prepareBooking(page: Page) {
+    await fillWorkedExample(page, "8.30");
+    await checkButton(page).click();
+    await expect(page.getByText("Aika sopii. Voit varata sen.")).toBeVisible();
+  }
+
+  test("clicking Varaa repeatedly sends only one booking", async ({ page }) => {
+    // "**/api/bookings" does not match /api/bookings/check, so checks are not held.
+    const bookings = await holdRequests(page, "**/api/bookings");
+    await prepareBooking(page);
+
+    // Three clicks in one fast action, before the response can arrive.
+    await bookButton(page).click({ clickCount: 3 });
+    await expect(page.getByRole("button", { name: "Varataan…" })).toBeDisabled();
+    await expect.poll(() => bookings.count).toBe(1);
+
+    bookings.release();
+    await expect(page.getByRole("heading", { name: "Varaus onnistui!" })).toBeVisible();
+    expect(bookings.count).toBe(1); // still one after the response
+    await expect(ainoColumn(page).getByRole("listitem").filter({ hasText: "Varattu" })).toHaveCount(1);
+  });
+
+  test("while a booking is saved, the form, Varaa, Tarkista and reset are disabled", async ({ page }) => {
+    const bookings = await holdRequests(page, "**/api/bookings");
+    await prepareBooking(page);
+    await bookButton(page).click();
+
+    // While saving, "Varaa" reads "Varataan…".
+    await expect(page.getByRole("button", { name: "Varataan…" })).toBeDisabled();
+    for (const field of formFields(page)) await expect(field).toBeDisabled();
+    await expect(checkButton(page)).toBeDisabled();
+    await expect(resetButton(page)).toBeDisabled();
+
+    bookings.release();
+    await expect(page.getByRole("heading", { name: "Varaus onnistui!" })).toBeVisible();
+  });
+
+  test("while a reset runs, the form, Tarkista and Varaa are disabled", async ({ page }) => {
+    await prepareBooking(page);
+    // Enabled first, so the test shows that the reset is what disables them.
+    await expect(checkButton(page)).toBeEnabled();
+    await expect(bookButton(page)).toBeEnabled();
+
+    // Only the page's reset is held; beforeEach resets through `request`, not the page.
+    const resets = await holdRequests(page, "**/api/demo/reset");
+    await resetButton(page).click();
+
+    await expect(page.getByRole("button", { name: "Palautetaan…" })).toBeDisabled();
+    for (const field of formFields(page)) await expect(field).toBeDisabled();
+    await expect(checkButton(page)).toBeDisabled();
+    await expect(bookButton(page)).toBeDisabled();
+
+    resets.release();
+    await expect(resetButton(page)).toBeEnabled();
+    await expect(select(page, "Asiakas")).toBeEnabled();
+  });
+
+  test("after a failed booking, an error is shown and the form works again", async ({ page }) => {
+    // The server never sees this request: Playwright answers it with a 500.
+    await page.route("**/api/bookings", (route) => route.fulfill({ status: 500 }));
+    await prepareBooking(page);
+    await bookButton(page).click();
+
+    await expect(page.getByText("Varaus epäonnistui. Yritä uudelleen.")).toBeVisible();
+    for (const field of formFields(page)) await expect(field).toBeEnabled();
+    await expect(checkButton(page)).toBeEnabled();
+    await expect(resetButton(page)).toBeEnabled();
+
+    // With the server reachable again, a new check and booking succeed. (After any booking
+    // response the app clears the old check, so "Varaa" needs a fresh "Tarkista".)
+    await page.unroute("**/api/bookings");
+    await checkButton(page).click();
+    await expect(page.getByText("Aika sopii. Voit varata sen.")).toBeVisible();
+    await bookButton(page).click();
+    await expect(page.getByRole("heading", { name: "Varaus onnistui!" })).toBeVisible();
+  });
+
+  test("after a failed reset, an error is shown and the controls work again", async ({ page }) => {
+    await page.route("**/api/demo/reset", (route) => route.fulfill({ status: 500 }));
+    await resetButton(page).click();
+
+    const error = page.getByText("Palautus epäonnistui. Yritä uudelleen.");
+    await expect(error).toBeVisible();
+    await expect(resetButton(page)).toBeEnabled();
+    for (const field of formFields(page)) await expect(field).toBeEnabled();
+
+    // The form works: a check runs and fits.
+    await prepareBooking(page);
+
+    // With the server reachable again, the reset succeeds and the error goes away.
+    await page.unroute("**/api/demo/reset");
+    await resetButton(page).click();
+    await expect(error).toHaveCount(0);
+    await expect(resetButton(page)).toBeEnabled();
+  });
+});

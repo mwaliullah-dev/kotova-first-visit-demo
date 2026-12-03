@@ -1,0 +1,45 @@
+# CI: on every push and pull request, check the code the same way as locally:
+# lint, types, unit tests, production build, then the Playwright E2E and API tests.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Least privilege: the job only reads the repository. (Uploading a workflow artifact
+# needs no extra token permission.)
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Node 22, as package.json "engines" requires. Caches ~/.npm, keyed on package-lock.json.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # The E2E tests run against this production build (`npm start` in playwright.config.ts).
+      - run: npm run build
+
+      # Chromium only, plus the Linux libraries it needs (--with-deps).
+      - run: npx playwright install --with-deps chromium
+      - id: e2e
+        run: npm run test:e2e
+
+      # Only when the E2E tests fail: keep the HTML report (with traces) to download.
+      - if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
