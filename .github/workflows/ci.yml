@@ -1,6 +1,9 @@
 # CI: on every push and pull request, check the code the same way as locally:
 # lint, types, unit tests, production build, then the database tests and the
 # Playwright E2E and API tests against a throwaway PostgreSQL.
+# CD: after all of that passes on a push to main, the `deploy` job deploys to Vercel
+# production. It is the only way production is deployed (vercel.json turns off
+# Vercel's own Git deployments).
 name: CI
 
 on:
@@ -80,3 +83,68 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Deploys the commit that just passed `test` to Vercel production.
+  deploy:
+    # Only after every check in `test` passed (a failed or skipped `test` skips this job),
+    # and only for a push to main: never a pull request, another branch or a tag.
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Read-only: enough to check out the code and look up main's latest commit.
+    permissions:
+      contents: read
+
+    # One production deployment at a time. A running deployment is never cancelled; a
+    # newer run waits for it. (While one waits, an even newer run replaces it, which is
+    # fine: the newest commit is the one that should be live.)
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+
+    steps:
+      # The exact commit that passed `test` (github.sha). No token is kept in .git
+      # (persist-credentials: false): nothing later needs to push or fetch.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # Only runs the Vercel CLI; the app is built on Vercel, not here, so no npm ci.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Waiting for the concurrency group does not keep commits in order: an older run
+      # can reach this point after a newer one has deployed. So, right before deploying,
+      # deploy only if this commit is still main's latest commit; otherwise skip (the
+      # newer run deploys, or already has). gh is preinstalled on GitHub's runners.
+      - id: head
+        name: Check this commit is still the main HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$main_sha" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping deployment: $GITHUB_SHA is no longer main's HEAD ($main_sha)." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Uploads the checked-out code; Vercel builds it with its own production variables
+      # (the database URL lives only in Vercel). The CLI waits until the deployment is
+      # ready, prints its URL and exits non-zero if the build or deployment fails, which
+      # fails this job. The IDs tell the CLI which project to use (no .vercel folder in CI).
+      # GitHub hides secret values in logs. No migrate, seed or reset of production here.
+      - name: Deploy to Vercel production
+        if: steps.head.outputs.current == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          url=$(npx --yes vercel@68.5.0 deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "Deployed $GITHUB_SHA to production: $url" | tee -a "$GITHUB_STEP_SUMMARY"

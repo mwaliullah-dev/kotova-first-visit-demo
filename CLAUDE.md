@@ -93,6 +93,6 @@ From step 10, three variables go in `.env.local` (development, Neon project `kot
 
 Automated tests use `.env.test.local` (local Docker Postgres 16, database `kotova_test`) and set `DATABASE_TARGET=test` themselves. Production URLs live only in Vercel, never in a local file or GitHub Actions.
 
-**Deployment (step 11):** production deploys only from the CI `deploy` job after every check passes on a push to `main`; Vercel has no Git integration (`git.deploymentEnabled: false`). Deployments never migrate, seed or reset production: that is done once, by hand, from the shell (step 11c).
+**Deployment (step 11):** production deploys only from the CI `deploy` job after every check passes on a push to `main`; Vercel has no Git integration (`git.deploymentEnabled: false` in `vercel.json`, region `fra1`). The job uses the GitHub repository secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`, never production database URLs. Node.js is pinned to 22 by `engines` (`22.x`) in `package.json`, which Vercel follows. Deployments never migrate, seed or reset production: that is done once, by hand, from the shell (step 11c).
 
 **Database safety:** every connection, migration, seed, reset and test run goes through `src/db/safety.ts` first. Never weaken or bypass it, and never print a database URL. `drizzle-kit` and `tsx` are dev dependencies.
