@@ -18,7 +18,7 @@ export function createDb(pool: Pool): Db {
 
 // Kept on globalThis because `next dev` re-runs changed modules: a module-level variable
 // would open a new pool on every edit until Postgres runs out of connections.
-const cache = globalThis as typeof globalThis & { kotovaDb?: Db };
+const cache = globalThis as typeof globalThis & { kotovaDb?: Db; kotovaPool?: Pool };
 
 // The shared database for the app (pooled URL). Throws DatabaseSafetyError, before
 // connecting, if DATABASE_TARGET or the URLs are wrong.
@@ -30,6 +30,15 @@ export function getDb(): Db {
   // An idle connection can fail (e.g. the server restarts). Without a listener the
   // error would crash the Node process; the pool replaces the connection by itself.
   pool.on("error", (error) => console.error("Idle database connection failed:", error.message));
+  cache.kotovaPool = pool;
   cache.kotovaDb = createDb(pool);
   return cache.kotovaDb;
+}
+
+// Closes the shared pool. Only the database tests call this, so the test run can exit.
+export async function closeDb(): Promise<void> {
+  const pool = cache.kotovaPool;
+  cache.kotovaPool = undefined;
+  cache.kotovaDb = undefined;
+  await pool?.end();
 }

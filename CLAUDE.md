@@ -38,7 +38,7 @@ The user is a junior full-stack developer who must be able to explain every line
 - Start each file with a short comment saying what it is for. Comment the *why* of every rule and every non-obvious line.
 - Use TypeScript `strict` and no `any`. Shared types live in `src/lib/scheduling/types.ts`.
 - The scheduling engine in `src/lib/scheduling/` is **pure**. It has no database, no `fetch`, no `Date.now()` and no Next.js imports. Pass everything in as arguments.
-- API routes only reach data through `src/data/store.ts`. Until step 10 the store uses in-memory sample data, and step 10 changes only the store's internals.
+- API routes only reach data through `src/data/store.ts`. Since step 10 the store uses PostgreSQL. Bookings and resets run inside `withBookingLock(tx => …)`: one transaction with an advisory lock, and every read and write in it uses `tx`, never the shared pool.
 - Keep API route handlers thin: validate with zod, load data from the store, call the engine and return JSON.
 - The server always re-runs every check before it saves a booking. Never trust the client.
 - Store a time as a `date` (YYYY-MM-DD) plus `startMinute` (minutes from midnight, local Helsinki time). Do not use time zones or `Date` maths for times of day.
@@ -75,8 +75,9 @@ The user is a junior full-stack developer who must be able to explain every line
 ```bash
 npm run dev                 # local app on http://localhost:3000
 npm run lint && npm run typecheck
-npm test                    # Vitest unit tests
-npx playwright test         # E2E + API tests
+npm test                    # Vitest unit tests (no database)
+npm run test:db             # database integration tests (local kotova_test only)
+npm run test:e2e            # E2E + API tests (local kotova_test only; run `npm run build` first)
 # from step 10:
 npm run db:generate                          # create a SQL migration from schema changes (never connects)
 DATABASE_TARGET=test npm run db:migrate      # apply migrations (uses DATABASE_URL_UNPOOLED)

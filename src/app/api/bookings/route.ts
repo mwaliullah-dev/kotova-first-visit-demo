@@ -12,9 +12,11 @@ export async function POST(request: Request) {
 
   // Check-then-save must not interleave with another booking or a reset. Otherwise two
   // requests could both see the customer as new (or the slot as free) and both save.
-  return withBookingLock(async () => {
+  // The lock, the checks and the save all use the same transaction `tx`, on every server
+  // instance (step 10).
+  return withBookingLock(async (tx) => {
     // This route never returns suggestions, so it skips the suggestion search.
-    const result = await evaluateBooking(booking, { withSuggestions: false });
+    const result = await evaluateBooking(booking, { withSuggestions: false, db: tx });
     if ("unknown" in result) {
       return badRequest([{ path: [`${result.unknown}Id`], message: `Unknown ${result.unknown}` }]);
     }
@@ -38,7 +40,7 @@ export async function POST(request: Request) {
       startMinute: booking.startMinute,
       durationMinutes,
       kind: "first",
-    });
+    }, tx);
     return Response.json({ visit }, { status: 201 });
   });
 }

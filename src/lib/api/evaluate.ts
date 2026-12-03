@@ -7,6 +7,7 @@ import {
   getCustomers,
   getReferenceData,
   getVisits,
+  type DbExecutor,
 } from "@/data/store";
 import { checkAll } from "@/lib/scheduling/checks";
 import { firstVisitDuration } from "@/lib/scheduling/duration";
@@ -40,22 +41,24 @@ export type Evaluation = {
 // Returns the evaluation, or a reason the request refers to unknown data (-> 400).
 // `withSuggestions: false` skips the suggestion search for callers that never return it
 // (POST /api/bookings); the suggestion lists are then empty.
+// `db` is the booking transaction when the result decides a save (POST /api/bookings),
+// so the checks read the same locked data the save writes to. Otherwise the shared pool.
 export async function evaluateBooking(
   request: BookingRequest,
-  { withSuggestions }: { withSuggestions: boolean },
+  { withSuggestions, db }: { withSuggestions: boolean; db?: DbExecutor },
 ): Promise<{ evaluation: Evaluation } | { unknown: "customer" | "cleaner" }> {
-  const customer = await getCustomer(request.customerId);
+  const customer = await getCustomer(request.customerId, db);
   if (!customer) return { unknown: "customer" };
-  const cleaners = await getCleaners();
+  const cleaners = await getCleaners(db);
   if (!cleaners.some((c) => c.id === request.cleanerId)) return { unknown: "cleaner" };
 
-  const { settings, travelTimes } = await getReferenceData();
-  const customers = await getCustomers();
+  const { settings, travelTimes } = await getReferenceData(db);
+  const customers = await getCustomers(db);
   const durationMinutes = firstVisitDuration(customer.regularMinutes, request.extraPercent);
 
   // The requested day plus the next 5 weekdays, which the another-day search needs.
   const visits = withAreas(
-    await getVisits([request.date, ...nextWeekdays(request.date, 5)]),
+    await getVisits([request.date, ...nextWeekdays(request.date, 5)], db),
     customers,
   );
   const dayVisits = visits.filter(

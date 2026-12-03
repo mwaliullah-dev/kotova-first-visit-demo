@@ -1,99 +1,124 @@
 // The data store: the only place API routes get data from (CLAUDE.md).
-// Steps 5–9 keep the data in memory. Step 10 replaces only the inside of these
-// functions with PostgreSQL, so every function is already async and callers
-// (API routes) will not need to change.
+// Step 10 keeps the function names and return types of the in-memory store, but the data
+// now lives in PostgreSQL (via Drizzle), so it survives restarts and is shared by every
+// server instance (serverless functions on Vercel do not share memory).
+//
+// Reads take an optional `db`: the shared pool by default, or the transaction of
+// withBookingLock(). Inside that transaction every read and write must use the
+// transaction itself. A query on the shared pool would run outside the lock and could
+// wait for a free connection forever while this transaction holds one.
+// Writes (addVisit, resetDemo) only accept a transaction, so they always run under the lock.
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { getDb, type Db, type Tx } from "../db/index";
+import { areas, cleaners, customers, settings, travelTimes, visits } from "../db/schema";
+import { replaceWithSampleData } from "../db/seed";
 import type { Cleaner, Customer, ScheduleData, Visit } from "../lib/scheduling/types";
-import { buildSampleData, todayInHelsinki, workedExampleDate } from "./sample";
+import { todayInHelsinki } from "./sample";
 
-// Fresh sample data for today's Helsinki date.
-function freshData(): ScheduleData {
-  return buildSampleData(todayInHelsinki(new Date()));
-}
+// The shared pool or a transaction: both can run the same queries.
+export type DbExecutor = Db | Tx;
 
-// The in-memory "database". It is lost when the server restarts; that is why step 10
-// moves it to PostgreSQL (serverless functions on Vercel do not share memory).
-let data: ScheduleData = freshData();
-
-// Return copies, like a database query would, so a caller that changes a result
-// cannot change the store by accident.
-function copy<T>(value: T): T {
-  return structuredClone(value);
-}
+// Visits sorted the same way everywhere, so results are stable.
+const visitOrder = [asc(visits.date), asc(visits.cleanerId), asc(visits.startMinute), asc(visits.id)];
 
 // Cleaners and all their visits on one day.
-export async function getDay(date: string): Promise<{ date: string; cleaners: Cleaner[]; visits: Visit[] }> {
-  return copy({
+export async function getDay(
+  date: string,
+  db: DbExecutor = getDb(),
+): Promise<{ date: string; cleaners: Cleaner[]; visits: Visit[] }> {
+  return {
     date,
-    cleaners: data.cleaners,
-    visits: data.visits.filter((v) => v.date === date),
-  });
+    cleaners: await getCleaners(db),
+    visits: await db.select().from(visits).where(eq(visits.date, date)).orderBy(...visitOrder),
+  };
 }
 
 // Visits on any of the given dates (the suggestions also look at the next 5 weekdays).
-export async function getVisits(dates: string[]): Promise<Visit[]> {
-  return copy(data.visits.filter((v) => dates.includes(v.date)));
+export async function getVisits(dates: string[], db: DbExecutor = getDb()): Promise<Visit[]> {
+  if (dates.length === 0) return [];
+  return db.select().from(visits).where(inArray(visits.date, dates)).orderBy(...visitOrder);
 }
 
-export async function getCleaners(): Promise<Cleaner[]> {
-  return copy(data.cleaners);
+export async function getCleaners(db: DbExecutor = getDb()): Promise<Cleaner[]> {
+  return db.select().from(cleaners).orderBy(asc(cleaners.id));
 }
 
 // All customers. The API needs them to look up each visit's area for the engine.
-export async function getCustomers(): Promise<Customer[]> {
-  return copy(data.customers);
+export async function getCustomers(db: DbExecutor = getDb()): Promise<Customer[]> {
+  return db.select().from(customers).orderBy(asc(customers.id));
 }
 
-export async function getCustomer(id: string): Promise<Customer | undefined> {
-  return copy(data.customers.find((c) => c.id === id));
+export async function getCustomer(id: string, db: DbExecutor = getDb()): Promise<Customer | undefined> {
+  const rows = await db.select().from(customers).where(eq(customers.id, id));
+  return rows[0];
 }
 
 // New customers who still need a first visit.
-export async function getNewCustomers(): Promise<Customer[]> {
-  return copy(data.customers.filter((c) => c.isNew));
+export async function getNewCustomers(db: DbExecutor = getDb()): Promise<Customer[]> {
+  return db.select().from(customers).where(eq(customers.isNew, true)).orderBy(asc(customers.id));
 }
 
 // Rule settings, areas and travel times: the fixed inputs the engine needs.
-export async function getReferenceData(): Promise<Pick<ScheduleData, "settings" | "areas" | "travelTimes">> {
-  return copy({ settings: data.settings, areas: data.areas, travelTimes: data.travelTimes });
+export async function getReferenceData(
+  db: DbExecutor = getDb(),
+): Promise<Pick<ScheduleData, "settings" | "areas" | "travelTimes">> {
+  const [row] = await db.select().from(settings);
+  // Without settings no check can run; this means the database was never seeded.
+  if (!row) throw new Error("No settings row: run `npm run db:seed`.");
+  return {
+    // Every column except `id`, which is only the single-row key.
+    settings: {
+      firstVisitExtraPercent: row.firstVisitExtraPercent,
+      lunchMinutes: row.lunchMinutes,
+      defaultTravelMinutes: row.defaultTravelMinutes,
+      workStartMinute: row.workStartMinute,
+      workEndMinute: row.workEndMinute,
+    },
+    areas: await db.select().from(areas).orderBy(asc(areas.id)),
+    travelTimes: await db.select().from(travelTimes).orderBy(asc(travelTimes.fromAreaId), asc(travelTimes.toAreaId)),
+  };
 }
 
-// Saves a visit. It does not check the schedule: the API re-runs every check first.
-// Booking a first visit also marks the customer as no longer new, so they leave the
-// new-customer list (in step 10 both writes happen in one transaction).
-export async function addVisit(visit: Omit<Visit, "id">): Promise<Visit> {
-  const customer = data.customers.find((c) => c.id === visit.customerId);
+// Saves a visit. It does not check the schedule: the API re-runs every check first, in
+// the same transaction. A first visit also marks the customer as no longer new, so they
+// leave the new-customer list; both writes commit or roll back together.
+export async function addVisit(visit: Omit<Visit, "id">, tx: Tx): Promise<Visit> {
+  const customer = await getCustomer(visit.customerId, tx);
   if (!customer) throw new Error(`Unknown customer ${visit.customerId}`);
 
-  const saved: Visit = { ...visit, id: crypto.randomUUID() };
-  data.visits.push(saved);
-  if (saved.kind === "first") customer.isNew = false;
-  return copy(saved);
+  const [saved] = await tx
+    .insert(visits)
+    .values({ ...visit, id: crypto.randomUUID() })
+    .returning();
+  if (saved.kind === "first") {
+    await tx.update(customers).set({ isNew: false }).where(eq(customers.id, visit.customerId));
+  }
+  return saved;
 }
 
-// The end of the queue of locked operations. It never rejects (see below).
-let lockTail: Promise<void> = Promise.resolve();
+// Any fixed number works; every booking and reset uses the same one, so they all queue
+// for the same lock. (Advisory locks are named by numbers, not strings.)
+const BOOKING_LOCK_ID = 20261001;
 
-// Runs `fn` only after every earlier locked operation has finished, so booking writes
-// and resets happen one at a time. Callers put "check, then save" inside it.
-// This protects a single server process only; step 10 replaces the inside with a
-// database transaction that also works across several server instances.
-export function withBookingLock<T>(fn: () => Promise<T>): Promise<T> {
-  const run = lockTail.then(fn);
-  // The next caller waits for this run whether it succeeds or throws, so an error
-  // never leaves the lock stuck. The caller still gets the error from `run`.
-  lockTail = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+// Runs `fn` in one database transaction that first takes a transaction-level advisory
+// lock. Bookings and resets on every server instance wait for each other here, so a
+// "check, then save" can never interleave with another one. The lock is released
+// automatically when the transaction commits or rolls back (also when `fn` throws).
+// A transaction-level lock is used because Neon's pooled connections do not keep
+// session-level locks between transactions.
+export function withBookingLock<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return getDb().transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(${BOOKING_LOCK_ID})`);
+    return fn(tx);
+  });
 }
 
-// Restores the sample data, dropping every booking made in the demo.
+// Restores the sample data, dropping every booking made in the demo. Runs inside
+// withBookingLock(), so it never lands in the middle of a booking.
 // Returns the worked-example date of the new data, so callers (the API tests) use the
 // server's day instead of working out "today" again, which could differ after midnight.
-export async function resetDemo(): Promise<string> {
-  // One "today" for both the data and the returned date, so they always match.
+export async function resetDemo(tx: Tx): Promise<string> {
+  // One "today" for both the data and the returned date, so they always match (step 9a).
   const today = todayInHelsinki(new Date());
-  data = buildSampleData(today);
-  return workedExampleDate(today);
+  return replaceWithSampleData(tx, today);
 }

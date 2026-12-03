@@ -12,10 +12,11 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "DATABASE_TARGET=test playwright test",
     "db:generate": "DATABASE_TARGET=test drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:seed": "tsx scripts/db-seed.ts"
+    "db:seed": "tsx scripts/db-seed.ts",
+    "test:db": "DATABASE_TARGET=test vitest run --config vitest.db.config.mts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

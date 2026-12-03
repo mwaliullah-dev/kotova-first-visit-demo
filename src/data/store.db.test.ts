@@ -1,5 +1,8 @@
-// Unit tests for the in-memory store, including the worked example loaded from it.
+// Database integration tests for the store (`npm run test:db`): the worked example loaded
+// from PostgreSQL, saving and resetting, and the booking lock across concurrent requests.
+// They need the local test database; src/db/test-setup.ts checks it first.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as postBooking } from "@/app/api/bookings/route";
 import { checkAll } from "../lib/scheduling/checks";
 import { firstVisitDuration } from "../lib/scheduling/duration";
 import { suggestOtherCleaners, suggestSameCleaner } from "../lib/scheduling/suggest";
@@ -20,11 +23,13 @@ import {
 
 const TODAY = "2026-12-02"; // Wednesday, so it is also the worked-example day
 
+const reset = () => withBookingLock((tx) => resetDemo(tx));
+
 beforeEach(async () => {
   // Fix the clock (only Date) so the store builds the sample data for TODAY.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-02T08:00:00Z")); // 10:00 in Helsinki
-  await resetDemo();
+  await reset();
 });
 
 afterEach(() => {
@@ -42,7 +47,32 @@ function withArea(visits: Visit[], customers: Customer[]) {
   }));
 }
 
-describe("worked example, loaded from the store", () => {
+// A first visit for TODAY, as the booking route saves it.
+const firstVisit = (customerId: string, cleanerId: string, startMinute: number, durationMinutes = 180) => ({
+  customerId,
+  cleanerId,
+  date: TODAY,
+  startMinute,
+  durationMinutes,
+  kind: "first" as const,
+});
+
+// Calls the real POST /api/bookings handler, as a client would.
+async function book(customerId: string, cleanerId: string, startMinute: number) {
+  const response = await postBooking(
+    new Request("http://localhost/api/bookings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ customerId, cleanerId, date: TODAY, startMinute, extraPercent: 50 }),
+    }),
+  );
+  return { status: response.status, body: await response.json() };
+}
+
+const firstVisitsOf = async (customerId: string) =>
+  (await getVisits([TODAY])).filter((v) => v.customerId === customerId && v.kind === "first");
+
+describe("worked example, loaded from the database", () => {
   async function load() {
     const day = await getDay(TODAY);
     const customers = await getCustomers();
@@ -111,7 +141,7 @@ describe("store", () => {
     expect((await getNewCustomers()).map((c) => c.id)).toEqual(["n1", "n2", "n3", "n4"]);
   });
 
-  it("returns only the requested dates' visits", async () => {
+  it("returns only the requested dates' visits, with dates as YYYY-MM-DD text", async () => {
     const visits = await getVisits(["2026-12-03"]);
     expect(visits.length).toBeGreaterThan(0);
     expect(visits.every((v) => v.date === "2026-12-03")).toBe(true);
@@ -122,14 +152,7 @@ describe("store", () => {
   });
 
   it("booking a first visit saves it and removes the customer from the new list", async () => {
-    const saved = await addVisit({
-      customerId: "n1",
-      cleanerId: "c1",
-      date: TODAY,
-      startMinute: 510,
-      durationMinutes: 180,
-      kind: "first",
-    });
+    const saved = await withBookingLock((tx) => addVisit(firstVisit("n1", "c1", 510), tx));
     expect(saved.id).toBeTruthy();
     expect((await getDay(TODAY)).visits.some((v) => v.id === saved.id)).toBe(true);
     expect((await getNewCustomers()).map((c) => c.id)).not.toContain("n1");
@@ -137,34 +160,51 @@ describe("store", () => {
   });
 
   it("rejects a visit for an unknown customer", async () => {
-    await expect(
-      addVisit({ customerId: "nobody", cleanerId: "c1", date: TODAY, startMinute: 510, durationMinutes: 60, kind: "first" }),
-    ).rejects.toThrow("Unknown customer");
-  });
-
-  it("returns copies, so changing a result does not change the store", async () => {
-    const day = await getDay(TODAY);
-    day.visits.length = 0;
-    expect((await getDay(TODAY)).visits.length).toBeGreaterThan(0);
+    await expect(withBookingLock((tx) => addVisit(firstVisit("nobody", "c1", 510, 60), tx))).rejects.toThrow(
+      "Unknown customer",
+    );
   });
 
   it("resetDemo restores the sample data", async () => {
     const before = await getDay(TODAY);
-    await addVisit({ customerId: "n1", cleanerId: "c1", date: TODAY, startMinute: 510, durationMinutes: 180, kind: "first" });
-    await resetDemo();
+    await withBookingLock((tx) => addVisit(firstVisit("n1", "c1", 510), tx));
+    await reset();
     expect(await getDay(TODAY)).toEqual(before);
     expect((await getNewCustomers()).map((c) => c.id)).toContain("n1");
   });
 
   it("resetDemo returns the worked-example date of the data it built", async () => {
-    expect(await resetDemo()).toBe(TODAY); // a Wednesday is its own worked-example day
+    expect(await reset()).toBe(TODAY); // a Wednesday is its own worked-example day
 
     // On a Saturday the worked example moves to Monday, and the data agrees.
     vi.setSystemTime(new Date("2026-12-05T08:00:00Z"));
-    const date = await resetDemo();
+    const date = await reset();
     expect(date).toBe("2026-12-07");
     const aino = (await getDay(date)).visits.filter((v) => v.cleanerId === WORKED_EXAMPLE.cleanerId);
     expect(aino.map((v) => v.startMinute)).toEqual([735]); // only the 12:15 visit
+  });
+});
+
+// The requests below run at the same time on separate pool connections. To PostgreSQL
+// that is the same as two server instances, so this tests the cross-instance protection.
+describe("concurrent bookings", () => {
+  it("two first visits for the same customer at once: one is saved, the other gets 409", async () => {
+    // Each would fit on its own: c1 at 08:30 and c2 at 09:00.
+    const results = await Promise.all([book("n1", "c1", 510), book("n1", "c2", 540)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(results.find((r) => r.status === 409)!.body.error).toBe("alreadyBooked");
+    expect(await firstVisitsOf("n1")).toHaveLength(1);
+  });
+
+  it("two customers in the same cleaner's slot at once: one is saved, the other overlaps", async () => {
+    // n1 (3 h) and n2 (2 h 15 min) each fit c1 at 08:30 on their own, but not together.
+    const results = await Promise.all([book("n1", "c1", 510), book("n2", "c1", 510)]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const rejected = results.find((r) => r.status === 409)!.body;
+    expect(rejected.error).toBe("doesNotFit");
+    expect(rejected.failedChecks.map((c: { id: string }) => c.id)).toContain("overlap");
+    const c1At0830 = (await getDay(TODAY)).visits.filter((v) => v.cleanerId === "c1" && v.startMinute === 510);
+    expect(c1At0830).toHaveLength(1);
   });
 });
 
@@ -172,30 +212,45 @@ describe("withBookingLock", () => {
   // Real timers: only Date is faked in this file, so setTimeout really waits.
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  it("runs locked operations one at a time, in call order", async () => {
+  it("a second locked operation waits until the first one has finished", async () => {
     const events: string[] = [];
-    const slow = withBookingLock(async () => {
+    let signalInside!: () => void;
+    const firstIsInside = new Promise<void>((resolve) => (signalInside = resolve));
+
+    const first = withBookingLock(async () => {
       events.push("a start");
-      await wait(20); // without the lock, b would start during this wait
+      signalInside();
+      await wait(200); // without the lock, b would start during this wait
       events.push("a end");
-      return "a";
     });
-    const fast = withBookingLock(async () => {
+    await firstIsInside; // a holds the lock now
+    const second = withBookingLock(async () => {
       events.push("b start");
-      events.push("b end");
-      return "b";
     });
-    expect(await Promise.all([slow, fast])).toEqual(["a", "b"]);
-    expect(events).toEqual(["a start", "a end", "b start", "b end"]);
+    await Promise.all([first, second]);
+    expect(events).toEqual(["a start", "a end", "b start"]);
   });
 
-  it("releases the lock when an operation throws", async () => {
-    const failing = withBookingLock(async () => {
-      await wait(5);
+  it("a failing operation rolls back its writes and releases the lock", async () => {
+    const failing = withBookingLock(async (tx) => {
+      await addVisit(firstVisit("n1", "c1", 510), tx);
       throw new Error("boom");
     });
-    const next = withBookingLock(async () => "ran");
     await expect(failing).rejects.toThrow("boom"); // the caller still sees the error
-    expect(await next).toBe("ran"); // and the next operation is not stuck
+    expect(await firstVisitsOf("n1")).toHaveLength(0); // the insert was rolled back
+    expect((await getCustomer("n1"))!.isNew).toBe(true); // and so was the update
+    expect(await withBookingLock(async () => "ran")).toBe("ran"); // the lock is free
+  });
+
+  it("the database itself refuses a second first visit for a customer", async () => {
+    // addVisit does not check isNew, so this shows the partial unique index is the backstop.
+    await withBookingLock((tx) => addVisit(firstVisit("n1", "c1", 510), tx));
+    const error: unknown = await withBookingLock((tx) => addVisit(firstVisit("n1", "c2", 540), tx)).catch(
+      (e: unknown) => e,
+    );
+    // Drizzle wraps the driver's error; 23505 is PostgreSQL's unique-violation code.
+    const cause = (error as { cause?: { code?: string } }).cause;
+    expect(cause?.code).toBe("23505");
+    expect(await firstVisitsOf("n1")).toHaveLength(1);
   });
 });

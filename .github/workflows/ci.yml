@@ -1,5 +1,6 @@
 # CI: on every push and pull request, check the code the same way as locally:
-# lint, types, unit tests, production build, then the Playwright E2E and API tests.
+# lint, types, unit tests, production build, then the database tests and the
+# Playwright E2E and API tests against a throwaway PostgreSQL.
 name: CI
 
 on:
@@ -15,6 +16,32 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    # A fresh PostgreSQL 16 for this job only, deleted when the job ends. Its password is
+    # written here on purpose: it protects nothing outside this job. No GitHub secrets are
+    # used, and production credentials never reach CI.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kotova_test
+          POSTGRES_PASSWORD: kotova_test_ci_only
+          POSTGRES_DB: kotova_test
+        ports:
+          - 5432:5432
+        # Later steps start only once the database accepts connections.
+        options: >-
+          --health-cmd "pg_isready -U kotova_test -d kotova_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Both URLs point to the same local database (no pooler in CI). The safety guard
+    # accepts them only with DATABASE_TARGET=test, which each database step sets itself.
+    env:
+      DATABASE_URL: postgres://kotova_test:kotova_test_ci_only@localhost:5432/kotova_test
+      DATABASE_URL_UNPOOLED: postgres://kotova_test:kotova_test_ci_only@localhost:5432/kotova_test
+
     steps:
       - uses: actions/checkout@v7
 
@@ -27,9 +54,19 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      # Unit tests and the build use no database.
       - run: npm test
       # The E2E tests run against this production build (`npm start` in playwright.config.ts).
       - run: npm run build
+
+      # Create the tables, load the fictional sample data, then the database tests.
+      - run: npm run db:migrate
+        env:
+          DATABASE_TARGET: test
+      - run: npm run db:seed
+        env:
+          DATABASE_TARGET: test
+      - run: npm run test:db
 
       # Chromium only, plus the Linux libraries it needs (--with-deps).
       - run: npx playwright install --with-deps chromium

@@ -47,6 +47,20 @@ test("08:30 is booked with 201; a second first visit for the customer gets 409",
   expect(ids).not.toContain(WORKED_EXAMPLE.customerId);
 });
 
+test("reset after a booking restores the day's sample visits exactly", async ({ request }) => {
+  const visitsOn = async (day: string) => (await (await request.get(`/api/schedule?date=${day}`)).json()).visits;
+  const before = await visitsOn(date);
+
+  const booked = await request.post("/api/bookings", { data: booking(8 * 60 + 30) });
+  expect(booked.status()).toBe(201);
+  expect(await visitsOn(date)).toHaveLength(before.length + 1);
+
+  const reset = await request.post("/api/demo/reset");
+  expect(reset.ok()).toBe(true);
+  // Same visits, same IDs, same count: no duplicates, and the booking is gone.
+  expect(await visitsOn(date)).toEqual(before);
+});
+
 test("bad input is rejected with 400", async ({ request }) => {
   const cases = [
     { name: "bad date", data: { ...booking(510), date: "2026-02-30" } },
