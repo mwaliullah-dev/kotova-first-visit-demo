@@ -28,7 +28,7 @@ All times are local Helsinki time. Each time is stored as a date (`YYYY-MM-DD`) 
 
 | Check | Rule | Default |
 |---|---|---|
-| Duration | First visit = regular duration × (1 + extra %), rounded up to 15 min | extra 50%, editable per booking |
+| Duration | First visit = regular duration × (1 + extra %), always rounded up to 15 min (also at 0%: 100 → 105) | extra 50%, editable per booking |
 | Working hours | Weekdays only; the visit starts at 08:00 or later and ends by 17:00 | 08:00–17:00 |
 | Overlap | The new visit must not overlap any of the cleaner's existing visits | — |
 | Travel | The gap between consecutive visits must be at least the travel time between their areas | Area table, fallback 15 min |
@@ -44,7 +44,7 @@ Every check returns `{ id, passed, messageKey, params }`, for example `lunch / f
 ### Suggestions when the booking does not fit
 
 1. **Same cleaner, same day, another time:** try start times in 15-min steps, closest to the requested time first. Show up to 3 that pass all checks.
-2. **Same time, another cleaner:** run all checks for each other cleaner. Rank the ones that pass by **total added travel**: travel from their previous visit to the new one, plus travel from the new one to their next visit, minus the travel they already had between those two visits. Ties go to the cleaner with fewer visits that day. Show a reason, for example "Adds 10 min travel, 1 visit that day".
+2. **Same time, another cleaner:** run all checks for each other cleaner. Rank the ones that pass by **total added travel**: travel from their previous visit to the new one, plus travel from the new one to their next visit, minus the travel they already had between those two visits. Ties go to the cleaner with fewer visits that day, then by name (so the order is stable). Show a reason, for example "Adds 10 min travel, 1 visit that day".
    Only travel between actual visits counts, because travel from home is excluded (section 2). The edge cases work like this:
    - **No previous visit:** added travel = travel to the next visit.
    - **No next visit:** added travel = travel from the previous visit.
@@ -68,7 +68,7 @@ src/lib/scheduling/
 ## 3. Data: sample data first, database later
 
 - **Steps 1–9** use fictional data in TypeScript files (`src/data/sample.ts`). A small store module (`src/data/store.ts`) holds bookings in memory. The API routes only call store functions such as `getDay()`, `getCustomer()`, `addVisit()` and `resetDemo()`.
-- **Step 10** swaps the inside of `store.ts` to PostgreSQL with Drizzle, keeping the same function names, so the API and UI do not change. This step is needed because in-memory data is lost between serverless calls on Vercel. The job ad also stresses databases.
+- **Step 10** swaps the inside of `store.ts` to PostgreSQL with Drizzle, keeping the same function names, so the API and UI do not change. This step is needed because in-memory data is lost between serverless calls on Vercel. The job ad also stresses databases. (Done: all data now lives in PostgreSQL; the in-memory store no longer exists.)
 - Sample dates are calculated from "today" **in the `Europe/Helsinki` time zone**, not the server's local time zone (Vercel and CI run in UTC). They cover this week's and next week's weekdays, so the demo never goes stale. Use `Intl.DateTimeFormat` with `timeZone: 'Europe/Helsinki'` to get today's `YYYY-MM-DD`, then do the weekday maths on date strings. One day must reproduce the worked example.
 - Every sample day must be a valid schedule: each cleaner's day passes all scheduling checks, and every sample visit ends by 17:00. An automated unit test enforces this.
 
@@ -80,8 +80,8 @@ src/lib/scheduling/
 | `travel_times` | fromAreaId, toAreaId, minutes |
 | `cleaners` | id, name |
 | `customers` | id, name, areaId, regularMinutes, isNew |
-| `visits` | id, customerId, cleanerId, date, startMinute, durationMinutes, kind (`regular` or `first`) |
-| `settings` | firstVisitExtraPercent, lunchMinutes, defaultTravelMinutes, workStartMinute, workEndMinute |
+| `visits` | id, customerId, cleanerId, date, startMinute, durationMinutes, kind (`regular` or `first`); a partial unique index allows one `first` visit per customer |
+| `settings` | firstVisitExtraPercent, lunchMinutes, defaultTravelMinutes, workStartMinute, workEndMinute, sampleDataDate (step 11b); exactly one row |
 
 ## 4. Tech stack
 
@@ -91,9 +91,9 @@ src/lib/scheduling/
 | Validation | `zod` | One small, common library for checking API input |
 | Unit tests | Vitest | Fast, and TypeScript works without extra setup |
 | E2E tests | Playwright | A few focused UI and API tests |
-| CI | GitHub Actions | Runs lint, types, unit, build and E2E on every push |
+| CI/CD | GitHub Actions | On every push and pull request: lint, types, unit, build, then migrate and seed a `postgres:16` service, database tests and Playwright. A `deploy` job deploys to Vercel after all of that passes on a push to `main` (step 11) |
 | Database (step 10) | PostgreSQL + `drizzle-orm` with the `pg` driver, `drizzle-kit` as a dev dependency, hosted on Neon | Same driver locally and in production; `drizzle-kit` generates and runs migrations |
-| Hosting | Vercel + Neon | Free tiers and a simple Next.js deploy |
+| Hosting | Vercel (region `fra1`, deployed only from CI) + Neon (PostgreSQL 16, AWS Frankfurt) | Free tiers and a simple Next.js deploy |
 | UI text | One plain Finnish dictionary (`src/i18n/fi.ts`) | No library needed for a small Finnish-only UI |
 
 ## 5. API
@@ -102,11 +102,11 @@ Invalid input returns `400` with the zod errors.
 
 | Method + path | Purpose |
 |---|---|
-| `GET /api/schedule?date=YYYY-MM-DD` | Cleaners and their visits for a day |
+| `GET /api/schedule?date=YYYY-MM-DD` | Cleaners, their visits, those visits' customers and the settings for a day. Refreshes stale sample data first (step 11b) |
 | `GET /api/customers?new=true` | New customers who still need a first visit (a customer disappears from this list once their first visit is booked) |
-| `POST /api/bookings/check` | Body: customerId, cleanerId, date, startMinute, extraPercent. Returns duration, checks, feasible and suggestions. Saves nothing. |
+| `POST /api/bookings/check` | Body: customerId, cleanerId, date, startMinute, extraPercent. Returns duration, checks, feasible and suggestions. Saves nothing. Refreshes stale sample data first (step 11b) |
 | `POST /api/bookings` | Re-runs all checks on the server. Returns `201` if the booking fits, or `409` with the failed checks if it does not. Also returns `409` if the customer already has a first visit booked |
-| `POST /api/demo/reset` | Restores the sample data |
+| `POST /api/demo/reset` | Restores the sample data and removes all bookings. Returns `{ ok: true, workedExampleDate }` |
 
 ## 6. Build steps (one Claude Code session each)
 
@@ -119,6 +119,7 @@ For every step: keep the diff small, read it, run the acceptance checks, then co
 
 **Step 2: Engine types, time helpers and duration.**
 ✅ Tests: 120 → 180 min at 50%; 90 → 135; 100 → 150; 0% returns the regular duration; rounding goes up to 15 min.
+   Note: the regular duration is returned unchanged at 0% only when it is already a multiple of 15 min; rounding always applies (100 min at 0% → 105).
 
 **Step 3: Engine checks with explanations.**
 ✅ Tests pass and fail for each check, and cover the worked example: 09:00 fails on lunch with `availableMinutes: 0`, and 08:30 passes all checks.
@@ -231,48 +232,62 @@ Add one Playwright API test: make a booking, call reset, then check the day's vi
   - The UI reads `workedExampleDate` from the reset response and switches to that day.
   - Accepted limitations: a cleaner-day with a booking keeps its old sample visits; the new-customer list refills only on reset; a booked worked-example customer stays unavailable until reset.
   - ✅ Database tests: refresh on a later Helsinki day, bookings and their cleaner-day kept, repeated and concurrent refreshes without duplicates, no change when current, a `null` date refreshed, a booking on a new day without a prior schedule request, refreshed days pass every scheduling check. The existing reset E2E test also checks the UI returns to the worked-example day. All earlier tests still pass.
-- **11c: Neon production database (by hand).** Create the Neon project `kotova-minidemo-prod` (branch `production`, database `kotova_prod`, PostgreSQL 16, AWS Frankfurt). From the shell, with the direct URL typed into a hidden prompt and saved in no file: `DATABASE_TARGET=production npm run db:migrate`, then once `npm run db:seed -- --allow-production`. Deployments never migrate, seed or reset production automatically.
+  - Status: implemented and committed (`3735363`).
+- **11c: Neon production database (by hand).** Create the Neon project `kotova-minidemo-prod` (branch `production`, database `kotova_prod`, PostgreSQL 16, AWS Frankfurt). From the shell, with the direct URL typed into a hidden prompt and saved in no file: `DATABASE_TARGET=production npm run db:migrate`, then once `DATABASE_TARGET=production npm run db:seed -- --allow-production` (destructive: it replaces all data). Deployments never migrate, seed or reset production automatically.
   - ✅ Migrations applied (a second run applies nothing) and the sample data loaded once.
   - Status: done (PostgreSQL 16, AWS Frankfurt; no production URL saved in any local file).
 - **11d: Vercel and GitHub settings.** Link a Vercel project with the CLI (`vercel link`), **without connecting a Git repository**, and commit `vercel.json` with `"git": { "deploymentEnabled": false }` (no Git-triggered deployments) and `"regions": ["fra1"]` (functions next to the Frankfurt database). Pin Node.js 22 with `"engines": { "node": "22.x" }` in `package.json`: Vercel uses `engines` before its dashboard setting, and the earlier `>=22` would let it pick a newer major version. In Vercel, set the production variables `DATABASE_TARGET=production` and `DATABASE_URL` (the **pooled** `kotova_prod` URL), marked sensitive; the direct URL is not stored in Vercel. Production database credentials live only in Vercel (apart from the one-off 11c shell commands) and never reach GitHub Actions. The Vercel deployment credentials are stored as GitHub **repository** secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`), used only by the `deploy` job, never by the test job; repository visibility is unchanged.
   - ✅ Vercel shows no connected Git repository and the production variables are set.
+  - Status: `vercel.json` and `engines` committed (`2da4fda`); the Vercel and GitHub settings are made by hand outside the repository, so they are confirmed with 11f.
 - **11e: Continuous deployment in CI.** A separate `deploy` job in the existing workflow, after every existing check passes (`needs`), only for a push to `main` (never pull requests or other branches). It runs a pinned Vercel CLI version with `npx` (`vercel@68.5.0`, no third-party actions) and `vercel deploy --prod --yes --token …`, so the build runs on Vercel with Vercel's production variables, not on the GitHub runner. Deployments are serialized with a job `concurrency` group that never cancels a running deployment, and the job waits until the deployment has finished before it ends (and releases the group). Concurrency alone does not guarantee commit order, so immediately before deploying the job checks (with `gh api` and the read-only `GITHUB_TOKEN`) that its commit is still the current `main` HEAD and skips the deployment otherwise. The test job keeps using only the throwaway CI test database.
   - ✅ A pull request or another branch runs the checks but no deployment; a push to `main` deploys only after the checks pass.
+  - Status: workflow committed (`2da4fda`); its acceptance is confirmed together with 11f.
 - **11f: Verify live.** Push to `main` and watch the checks, then the deployment.
   - ✅ The demo link loads, the worked example works (409 at 09:00, 201 at 08:30) and reset works. Two quick pushes deploy in order, the older one skipped if outdated. On a later day the sample dates are current and earlier user bookings are still there (shown by the 11b database tests, and checked again live on a later day).
+  - Status: **outstanding.** The live demo is at https://kotovademo.vercel.app/, but the latest deployment and these live checks are not yet confirmed.
 
 **Step 12: README.** Write `README.md` as described in section 7. It covers what the app is, the demo link, how to run it locally, how to run the tests, how to deploy, and the project structure.
 ✅ A friend can clone the repo and run the app from the README alone.
+**Status: Step 12 complete.** `README.md` is written and committed. Its local Docker setup instructions have not been executed. PLAN.md and CLAUDE.md were updated afterwards to match the final implementation.
 
-**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon `kotova-minidemo-dev` project.
+**Optional, only if time allows:** use Docker Compose for local Postgres (`postgres:16` + a `migrate` service on `node:22-alpine`) instead of the Neon `kotova-minidemo-dev` project. Not built; listed in the README as a future improvement.
 
-## 7. README outline (`README.md`, written in step 12)
+## 7. README (written in step 12, done)
 
-`README.md` is the only document that describes the project. It is written entirely in English (the app's UI stays Finnish-only). Keep the problem, key decisions, testing, and limitations and future improvements sections to about one page together, so the README stays easy to skim.
+`README.md` is the reviewer-facing document. It is written entirely in English (American spelling); the app's UI stays Finnish-only. The descriptive write-up comes first and stays short; setup and reference sections follow below it.
 
-1. **Overview and demo link:** what the app is, and the link to the deployed demo.
-2. **Problem:** first visits take longer, and the cleaner's day also has travel and lunch to fit. Cite the two Kotova pages. Frame it as "how I would approach this", not as a gap in Kotova's tools.
-3. **Solution:** what the demo does: the workflow and the exception.
-4. **Worked example:** the example from section 1.
-5. **Key decisions:**
+1. **Title, author, live demo and repository links.**
+2. **Motivation and research:** the two Kotova pages, why first visits were chosen over sick-leave cover, framed as "how I would approach this", not as a gap in Kotova's tools.
+3. **What the demo does:** the workflow, the checks, the three kinds of suggestions, booking, the timeline and the demo data.
+4. **Worked example:** the example from section 1, in the UI and through the API.
+5. **Technology and architecture:** the stack table and key decisions:
    - a pure rule engine
    - the server re-checks every booking
-   - times stored as minutes from midnight
-   - sample data first, the database added later behind the same store functions
-   - no login, because the demo uses fictional data only
-6. **Assumptions:** the table from section 2 and the fictional travel times.
-7. **Getting started:** how to run the app locally.
-8. **Testing:** unit tests for each rule, a few E2E tests, the API status codes, and CI, plus how to run the tests.
-9. **Deployment:** how to deploy.
-10. **Project structure.**
-11. **AI tool usage:** the project was built with Claude Code, with `PLAN.md` and `CLAUDE.md` as the working documents.
-12. **Limitations and future improvements:**
-   - sick-leave cover that reuses the engine
+   - times stored as minutes from midnight, "today" in Helsinki
+   - PostgreSQL behind the same store functions
+   - one transaction with `pg_advisory_xact_lock` for every booking, reset and refresh. This prevents overlaps by serializing check-and-save across server instances (there is no database overlap constraint)
+   - a partial unique index for one first visit per customer
+   - separate development, test and production databases behind the safety guard
+   - CI quality gates before deployment
+6. **Business rules and assumptions:** the table from section 2, and researched facts kept apart from demo assumptions.
+7. **AI-assisted development:** ChatGPT and Claude Code assistance, kept apart from the developer's own decisions, reviews and verification. PLAN.md and CLAUDE.md are the working documents.
+8. **Known limitations:**
+   - fictional data
+   - simplified travel and lunch rules
+   - the refresh limitations from 11b
+   - no authentication
+   - one shared demo database
+9. **Possible future improvements** (possibilities only, not to be built):
+   - a more compact suggestions layout with less vertical whitespace
+   - sick-leave replacement that reuses the engine
    - real travel times
-   - login and roles
-   - customer-preferred times
+   - authentication and authorization
+   - customer appointment preferences
    - visits that need several cleaners
-   - two supervisors booking the same slot at the same time on **several server instances**. Within one server process this is already handled: bookings and resets run one at a time behind an in-memory lock (`withBookingLock()` in `store.ts`). Protection across instances needs the database and is deferred to step 10.
+   - advanced scheduling rules
+   - production data management
+   - Docker Compose for local development
+10. **Running locally, testing, API, CI/CD and deployment, project structure.**
 
 ## 8. Out of scope
 
