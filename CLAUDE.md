@@ -78,9 +78,10 @@ npm run lint && npm run typecheck
 npm test                    # Vitest unit tests
 npx playwright test         # E2E + API tests
 # from step 10:
-npm run db:generate         # create a SQL migration from schema changes
-npm run db:migrate          # apply migrations (uses DATABASE_URL_UNPOOLED)
-npm run db:seed             # load the fictional sample data (uses DATABASE_URL_UNPOOLED)
+npm run db:generate                          # create a SQL migration from schema changes (never connects)
+DATABASE_TARGET=test npm run db:migrate      # apply migrations (uses DATABASE_URL_UNPOOLED)
+DATABASE_TARGET=test npm run db:seed         # replace all data with the fictional sample data
+# db:migrate and db:seed always need DATABASE_TARGET; use development for kotova-dev.
 ```
 
 From step 10, three variables go in `.env.local` (development, Neon project `kotova-dev`), and `.env.example` lists them without values:
