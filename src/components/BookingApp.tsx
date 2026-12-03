@@ -115,6 +115,14 @@ export function BookingApp({ initialDate }: { initialDate: string }) {
     try {
       const response = await fetch("/api/demo/reset", { method: "POST" });
       if (!response.ok) throw new Error(`POST /api/demo/reset failed: ${response.status}`);
+      // The server's worked-example day. After Helsinki midnight it is a different day
+      // than the one this tab opened on, so the UI moves there instead of staying put.
+      const body = (await response.json()) as { workedExampleDate?: unknown };
+      if (typeof body.workedExampleDate === "string" && body.workedExampleDate !== date) {
+        // Same as picking the date by hand; the schedule effect aborts any request
+        // still running for the old date, so its answer can never be shown.
+        changeDate(body.workedExampleDate);
+      }
       setFormKey((n) => n + 1); // a confirmation of a now-deleted booking must disappear
       reload();
     } finally {

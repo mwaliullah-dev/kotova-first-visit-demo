@@ -80,8 +80,23 @@ test("reset restores the sample data", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Varaus onnistui!" })).toBeVisible();
   await expect(ainoColumn(page).getByText("Varattu")).toBeVisible();
 
-  // Reset: the booking is gone and the day looks exactly as it did at the start.
+  // Back to the form (the confirmation replaced it), then move to the next day, as a tab
+  // left open past midnight would be on another day than the server's worked example.
+  await page.getByRole("button", { name: "Tee uusi varaus" }).click();
+  const dateField = page.getByRole("textbox", { name: "Päivä", exact: true });
+  const exampleDate = await dateField.inputValue();
+  const nextDay = new Date(Date.parse(`${exampleDate}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await dateField.fill(nextDay);
+  // The schedule shows the next day (Finnish "d.m.yyyy", e.g. "4.12.2026"; also on a
+  // weekend, which simply has no visits). Only the worked-example day has Aino at 12.15.
+  const [year, month, day] = nextDay.split("-").map(Number);
+  await expect(schedule(page)).toContainText(`${day}.${month}.${year}`);
+  await expect(ainoColumn(page).getByText("12.15–14.15")).toHaveCount(0);
+
+  // Reset: the UI returns to the server's worked-example day, the booking is gone and
+  // the day looks exactly as it did at the start.
   await page.getByRole("button", { name: "Palauta demotiedot" }).click();
+  await expect(dateField).toHaveValue(exampleDate);
   await expect(page.getByRole("heading", { name: "Uusi ensikäynti" })).toBeVisible();
   await expect(ainoColumn(page).getByText("Varattu")).toHaveCount(0);
   await expect(visits).toHaveText(original, { useInnerText: true });

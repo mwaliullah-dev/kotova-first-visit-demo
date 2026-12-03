@@ -11,7 +11,7 @@
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { getDb, type Db, type Tx } from "../db/index";
 import { areas, cleaners, customers, settings, travelTimes, visits } from "../db/schema";
-import { replaceWithSampleData } from "../db/seed";
+import { refreshSampleData, replaceWithSampleData } from "../db/seed";
 import type { Cleaner, Customer, ScheduleData, Visit } from "../lib/scheduling/types";
 import { todayInHelsinki } from "./sample";
 
@@ -113,8 +113,32 @@ export function withBookingLock<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   });
 }
 
+// Refreshes the sample visits if they were built for an earlier Helsinki day (or never
+// dated: a database from before step 11). For code that already holds the booking lock,
+// such as POST /api/bookings, so the booking is checked against current sample data
+// without a second (nested) lock. See refreshSampleData() for what a refresh keeps.
+export async function refreshSampleDataIfStale(tx: Tx, today: string = todayInHelsinki(new Date())): Promise<void> {
+  const [row] = await tx.select({ sampleDataDate: settings.sampleDataDate }).from(settings);
+  if (!row) throw new Error("No settings row: run `npm run db:seed`.");
+  if (row.sampleDataDate === today) return;
+  await refreshSampleData(tx, today);
+}
+
+// Makes sure the sample visits are current before a request reads them
+// (GET /api/schedule, POST /api/bookings/check). On most requests this is one small
+// read. On the first request of a new day it refreshes under the booking lock, and
+// re-checks the date inside the lock: concurrent requests then refresh only once, and
+// a refresh never runs during a booking or a reset.
+export async function ensureSampleDataCurrent(): Promise<void> {
+  const today = todayInHelsinki(new Date());
+  const [row] = await getDb().select({ sampleDataDate: settings.sampleDataDate }).from(settings);
+  if (row?.sampleDataDate === today) return;
+  await withBookingLock((tx) => refreshSampleDataIfStale(tx, today));
+}
+
 // Restores the sample data, dropping every booking made in the demo. Runs inside
-// withBookingLock(), so it never lands in the middle of a booking.
+// withBookingLock(), so it never lands in the middle of a booking. Also stores today as
+// the sample-data date, so no refresh follows it on the same day.
 // Returns the worked-example date of the new data, so callers (the API tests) use the
 // server's day instead of working out "today" again, which could differ after midnight.
 export async function resetDemo(tx: Tx): Promise<string> {

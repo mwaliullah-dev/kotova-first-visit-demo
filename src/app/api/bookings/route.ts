@@ -1,6 +1,6 @@
 // POST /api/bookings: saves a first visit. The server re-runs every check itself,
 // so a client cannot book a time that does not fit (never trust the client).
-import { addVisit, withBookingLock } from "@/data/store";
+import { addVisit, refreshSampleDataIfStale, withBookingLock } from "@/data/store";
 import { evaluateBooking } from "@/lib/api/evaluate";
 import { badRequest, parseBooking } from "@/lib/api/schemas";
 
@@ -15,6 +15,9 @@ export async function POST(request: Request) {
   // The lock, the checks and the save all use the same transaction `tx`, on every server
   // instance (step 10).
   return withBookingLock(async (tx) => {
+    // On a new Helsinki day, refresh the sample visits first, in this same locked
+    // transaction (no second lock), so the checks below see current data.
+    await refreshSampleDataIfStale(tx);
     // This route never returns suggestions, so it skips the suggestion search.
     const result = await evaluateBooking(booking, { withSuggestions: false, db: tx });
     if ("unknown" in result) {

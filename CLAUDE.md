@@ -56,6 +56,7 @@ The user is a junior full-stack developer who must be able to explain every line
   - 09:00 fails on lunch (0 min left), and `POST /api/bookings` returns **409**.
   - 08:30 fits, and `POST /api/bookings` returns **201**.
 - **A customer gets only one first visit.** After a successful booking, the customer disappears from the new-customer list. The server rejects another first-visit booking for that customer with **409**. This is covered by an API test.
+- **Sample data stays current, bookings stay (step 11).** On the first request of a new Helsinki day, the sample visits (`kind = 'regular'`) on cleaner-days without a booking are replaced with the current week's and next week's sample plan, under the booking lock. A refresh never deletes a booking, never changes customers, and leaves cleaner-days with a booking as they are. Only "reset demo data" removes bookings.
 
 ## Tests
 
@@ -91,5 +92,7 @@ From step 10, three variables go in `.env.local` (development, Neon project `kot
 - `DATABASE_URL_UNPOOLED`: Neon's **direct** URL, used only by `drizzle-kit` migrations and the seed script.
 
 Automated tests use `.env.test.local` (local Docker Postgres 16, database `kotova_test`) and set `DATABASE_TARGET=test` themselves. Production URLs live only in Vercel, never in a local file or GitHub Actions.
+
+**Deployment (step 11):** production deploys only from the CI `deploy` job after every check passes on a push to `main`; Vercel has no Git integration (`git.deploymentEnabled: false`). Deployments never migrate, seed or reset production: that is done once, by hand, from the shell (step 11c).
 
 **Database safety:** every connection, migration, seed, reset and test run goes through `src/db/safety.ts` first. Never weaken or bypass it, and never print a database URL. `drizzle-kit` and `tsx` are dev dependencies.

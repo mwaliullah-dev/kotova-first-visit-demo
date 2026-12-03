@@ -81,6 +81,10 @@ export const settings = pgTable(
     defaultTravelMinutes: integer("default_travel_minutes").notNull(),
     workStartMinute: integer("work_start_minute").notNull(),
     workEndMinute: integer("work_end_minute").notNull(),
+    // The Helsinki day ("YYYY-MM-DD") the sample visits were last built for. When it is
+    // not today, the sample visits are refreshed (step 11). Nullable: a database seeded
+    // before this column existed has no value, which simply counts as out of date.
+    sampleDataDate: date("sample_data_date", { mode: "string" }),
   },
   (t) => [check("settings_single_row", sql`${t.id} = 1`)],
 );

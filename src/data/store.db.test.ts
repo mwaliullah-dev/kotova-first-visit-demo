@@ -2,15 +2,21 @@
 // from PostgreSQL, saving and resetting, and the booking lock across concurrent requests.
 // They need the local test database; src/db/test-setup.ts checks it first.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { POST as postCheck } from "@/app/api/bookings/check/route";
 import { POST as postBooking } from "@/app/api/bookings/route";
+import { getDb } from "../db/index";
+import { settings, visits } from "../db/schema";
+import { refreshSampleData } from "../db/seed";
 import { checkAll } from "../lib/scheduling/checks";
 import { firstVisitDuration } from "../lib/scheduling/duration";
 import { suggestOtherCleaners, suggestSameCleaner } from "../lib/scheduling/suggest";
 import { nextWeekdays } from "../lib/scheduling/time";
 import type { Customer, Visit } from "../lib/scheduling/types";
-import { WORKED_EXAMPLE } from "./sample";
+import { buildSampleData, WORKED_EXAMPLE } from "./sample";
 import {
   addVisit,
+  ensureSampleDataCurrent,
   getCustomer,
   getCustomers,
   getDay,
@@ -57,15 +63,23 @@ const firstVisit = (customerId: string, cleanerId: string, startMinute: number, 
   kind: "first" as const,
 });
 
+// A JSON POST request for a booking, as a client would send it.
+const bookingRequest = (path: string, customerId: string, cleanerId: string, startMinute: number, date: string) =>
+  new Request(`http://localhost${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ customerId, cleanerId, date, startMinute, extraPercent: 50 }),
+  });
+
 // Calls the real POST /api/bookings handler, as a client would.
-async function book(customerId: string, cleanerId: string, startMinute: number) {
-  const response = await postBooking(
-    new Request("http://localhost/api/bookings", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ customerId, cleanerId, date: TODAY, startMinute, extraPercent: 50 }),
-    }),
-  );
+async function book(customerId: string, cleanerId: string, startMinute: number, date = TODAY) {
+  const response = await postBooking(bookingRequest("/api/bookings", customerId, cleanerId, startMinute, date));
+  return { status: response.status, body: await response.json() };
+}
+
+// Calls the real POST /api/bookings/check handler.
+async function checkBooking(customerId: string, cleanerId: string, startMinute: number, date: string) {
+  const response = await postCheck(bookingRequest("/api/bookings/check", customerId, cleanerId, startMinute, date));
   return { status: response.status, body: await response.json() };
 }
 
@@ -252,5 +266,121 @@ describe("withBookingLock", () => {
     const cause = (error as { cause?: { code?: string } }).cause;
     expect(cause?.code).toBe("23505");
     expect(await firstVisitsOf("n1")).toHaveLength(1);
+  });
+});
+
+// Step 11: the sample visits follow the Helsinki date, and bookings are never lost.
+// Every test starts from the sample data for TODAY (beforeEach) and then moves the clock.
+describe("sample-data refresh", () => {
+  const LATER = "2026-12-08"; // the Tuesday of the next week: its own worked-example day
+  const moveToLaterDay = () => vi.setSystemTime(new Date("2026-12-08T06:00:00Z")); // 08:00 in Helsinki
+  const KEPT_DAY = "2026-12-09"; // in both TODAY's and LATER's two-week window
+
+  // Sorted in JavaScript with a plain comparison (not SQL ORDER BY, whose collation may
+  // order "-" differently), so both sides of a comparison use the same order.
+  const byId = <T extends { id: string }>(list: T[]) => [...list].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const allVisits = async () => byId(await getDb().select().from(visits));
+  const storedSampleDate = async () => (await getDb().select().from(settings))[0].sampleDataDate;
+  const onDay = (list: Visit[], date: string, cleanerId: string) =>
+    list.filter((v) => v.date === date && v.cleanerId === cleanerId);
+  // A valid first visit kept through the refresh: Sade (2 h 15 min) with Veikko at 14:30.
+  const bookKeptDay = () => book("n2", "c2", 14 * 60 + 30, KEPT_DAY);
+
+  it("on a later Helsinki day, the sample visits move to that day's two-week window", async () => {
+    moveToLaterDay();
+    await ensureSampleDataCurrent();
+
+    // Exactly the new sample visits: old weeks gone, no duplicates.
+    expect(await allVisits()).toEqual(byId(buildSampleData(LATER).visits));
+    expect(await storedSampleDate()).toBe(LATER);
+    // The worked example moved with the date: Aino has only the 12:15 visit on LATER.
+    const aino = (await getDay(LATER)).visits.filter((v) => v.cleanerId === WORKED_EXAMPLE.cleanerId);
+    expect(aino.map((v) => v.startMinute)).toEqual([735]);
+  });
+
+  it("keeps every booking and its whole cleaner-day, and never changes customers", async () => {
+    expect((await bookKeptDay()).status).toBe(201);
+    const keptBefore = onDay(await allVisits(), KEPT_DAY, "c2");
+    const customersBefore = await getCustomers();
+
+    moveToLaterDay();
+    await ensureSampleDataCurrent();
+
+    const after = await allVisits();
+    // Veikko's booked day is untouched: the booking and the sample visits it was checked against.
+    expect(onDay(after, KEPT_DAY, "c2")).toEqual(keptBefore);
+    expect(keptBefore.some((v) => v.kind === "first")).toBe(true);
+    // The other cleaners on that day get the new sample plan.
+    for (const cleanerId of ["c1", "c3"]) {
+      expect(onDay(after, KEPT_DAY, cleanerId)).toEqual(byId(onDay(buildSampleData(LATER).visits, KEPT_DAY, cleanerId)));
+    }
+    expect(await getCustomers()).toEqual(customersBefore); // Sade stays booked (not new)
+  });
+
+  it("a repeated refresh for the same day gives the same visits, without duplicates", async () => {
+    moveToLaterDay();
+    await withBookingLock((tx) => refreshSampleData(tx, LATER));
+    const first = await allVisits();
+    await withBookingLock((tx) => refreshSampleData(tx, LATER));
+    expect(await allVisits()).toEqual(first);
+    expect(first).toHaveLength(buildSampleData(LATER).visits.length);
+  });
+
+  it("changes nothing when the sample data is already current", async () => {
+    // Remove one sample visit by hand: a refresh would put it back, so it must stay gone.
+    const [removed] = await allVisits();
+    await getDb().delete(visits).where(eq(visits.id, removed.id));
+    await ensureSampleDataCurrent(); // still TODAY
+    expect((await allVisits()).some((v) => v.id === removed.id)).toBe(false);
+    expect(await storedSampleDate()).toBe(TODAY);
+  });
+
+  it("refreshes a database without a sample-data date (seeded before step 11)", async () => {
+    const [removed] = await allVisits();
+    await getDb().delete(visits).where(eq(visits.id, removed.id));
+    await getDb().update(settings).set({ sampleDataDate: null });
+
+    await ensureSampleDataCurrent();
+    expect(await allVisits()).toEqual(byId(buildSampleData(TODAY).visits));
+    expect(await storedSampleDate()).toBe(TODAY);
+  });
+
+  it("concurrent requests on a new day refresh once, without duplicate visits", async () => {
+    moveToLaterDay();
+    await Promise.all([1, 2, 3, 4, 5].map(() => ensureSampleDataCurrent()));
+    expect(await allVisits()).toEqual(byId(buildSampleData(LATER).visits));
+  });
+
+  it("the booking check on a new day uses current data without a prior schedule request", async () => {
+    moveToLaterDay();
+    const checked = await checkBooking("n1", "c1", 540, LATER);
+    expect(checked.body.checks.filter((c: { passed: boolean }) => !c.passed).map((c: { id: string }) => c.id)).toEqual(["lunch"]);
+    expect(checked.body.suggestions.sameCleaner[0].startMinute).toBe(510);
+  });
+
+  it("a booking on a new day uses current data without a prior schedule request", async () => {
+    // Before the refresh, Aino's LATER is an old plain sample day (10:00 visit), where
+    // 09:00 would fail on overlap. After it, it is the worked example: lunch fails.
+    moveToLaterDay();
+    const at0900 = await book("n1", "c1", 540, LATER);
+    expect(at0900.status).toBe(409);
+    expect(at0900.body.failedChecks.map((c: { id: string }) => c.id)).toEqual(["lunch"]);
+    expect((await book("n1", "c1", 510, LATER)).status).toBe(201);
+  });
+
+  it("after a refresh with a kept booking, every visit still passes all scheduling checks", async () => {
+    expect((await bookKeptDay()).status).toBe(201);
+    moveToLaterDay();
+    await ensureSampleDataCurrent();
+
+    const all = await allVisits();
+    const customers = await getCustomers();
+    const { settings: rules, travelTimes } = await getReferenceData();
+    const placed = withArea(all, customers);
+    all.forEach((v, i) => {
+      const others = placed.filter((o, j) => j !== i && o.cleanerId === v.cleanerId && o.date === v.date);
+      const result = checkAll({ date: v.date, newVisit: placed[i], existing: others, travelTimes, settings: rules });
+      expect(result.feasible, `visit ${v.id}`).toBe(true);
+    });
   });
 });
